@@ -157,7 +157,7 @@ class LastOpenedProvider extends ChangeNotifier {
 
         _items.sort((a, b) => b.lastAccessed.compareTo(a.lastAccessed));
       }
-    } catch (e) {
+    } catch (_) {
       _items = [];
     } finally {
       _isLoading = false;
@@ -171,7 +171,7 @@ class LastOpenedProvider extends ChangeNotifier {
       final prefs = await SharedPreferences.getInstance();
       final jsonList = _items.map((item) => item.toJson()).toList();
       await prefs.setString(_storageKey, json.encode(jsonList));
-    } catch (e) {}
+    } catch (_) {}
   }
 
   /// Adds a new item to the last opened list and persists it to storage.

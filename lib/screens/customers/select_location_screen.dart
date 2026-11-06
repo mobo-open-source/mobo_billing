@@ -183,7 +183,7 @@ class _SelectLocationScreenState extends State<SelectLocationScreen> {
     bool success = false;
     try {
       success = await widget.onSaveLocation!(_selectedLocation!);
-    } catch (e) {
+    } catch (_) {
       success = false;
     }
     if (!mounted) return;

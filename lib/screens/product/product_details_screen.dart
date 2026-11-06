@@ -28,7 +28,7 @@ class ProductDetailsScreen extends StatefulWidget {
 class _ProductDetailsScreenState extends State<ProductDetailsScreen>
     with TickerProviderStateMixin {
   bool _isLoading = false;
-  // Set once the product has been edited so the list refreshes when leaving.
+  /// Set once the product has been edited so the list refreshes when leaving.
   bool _wasEdited = false;
   late AnimationController _fadeController;
   late Animation<double> _fadeAnimation;
@@ -125,8 +125,7 @@ class _ProductDetailsScreenState extends State<ProductDetailsScreen>
           _loadSalesAnalytics(apiService, productId),
         ]);
       }
-    } catch (e) {
-    } finally {
+    } catch (_) {} finally {
       if (mounted) {
         setState(() => _isLoading = false);
       }
@@ -161,7 +160,7 @@ class _ProductDetailsScreenState extends State<ProductDetailsScreen>
           });
         }
       }
-    } catch (e) {}
+    } catch (_) {}
   }
 
   Future<void> _loadSalesAnalytics(
@@ -244,7 +243,7 @@ class _ProductDetailsScreenState extends State<ProductDetailsScreen>
           };
         });
       }
-    } catch (e) {}
+    } catch (_) {}
   }
 
   Product get _product => _loadedProduct ?? widget.product;
@@ -687,7 +686,7 @@ class _ProductDetailsScreenState extends State<ProductDetailsScreen>
                           ),
                         ),
                       );
-                    } catch (e) {}
+                    } catch (_) {}
                   }
                 },
                 borderRadius: BorderRadius.circular(12),

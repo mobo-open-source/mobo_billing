@@ -96,9 +96,6 @@ class _ProfileScreenState extends State<ProfileScreen> {
             cachedUserId == currentUserId) {
           setState(() {
             _userData = data;
-            final img = data['image_1920'];
-
-            _userData = data;
             _isLoading = false;
           });
           _updateControllers();
@@ -107,7 +104,7 @@ class _ProfileScreenState extends State<ProfileScreen> {
           await prefs.remove(_cacheKeyUserWriteDate);
         }
       }
-    } catch (e) {}
+    } catch (_) {}
   }
 
   void _startConnectivityListener() {
@@ -179,11 +176,10 @@ class _ProfileScreenState extends State<ProfileScreen> {
           currentUserId != null &&
           cachedUserId == currentUserId) {
         _userData = settingsProvider.userProfile;
-        final img = _userData!['image_1920'];
 
         _isLoading = false;
         _updateControllers();
-      } else {}
+      }
     }
 
     _loadCachedUser();
@@ -430,7 +426,7 @@ class _ProfileScreenState extends State<ProfileScreen> {
         },
       });
       return result is List ? result.cast<Map<String, dynamic>>() : [];
-    } catch (e) {
+    } catch (_) {
       rethrow;
     }
   }
@@ -456,7 +452,7 @@ class _ProfileScreenState extends State<ProfileScreen> {
         },
       });
       return result is List ? result.cast<Map<String, dynamic>>() : [];
-    } catch (e) {
+    } catch (_) {
       rethrow;
     }
   }
@@ -496,7 +492,6 @@ class _ProfileScreenState extends State<ProfileScreen> {
               : null)
         : null;
 
-    // Reset loading state and tracking for fresh dialog open
     _isLoadingStates = false;
     _lastFetchedCountryId = null;
     _states = [];
@@ -887,7 +882,7 @@ class _ProfileScreenState extends State<ProfileScreen> {
         'kwargs': {},
       });
       await _fetchUserProfile();
-    } catch (e) {
+    } catch (_) {
       rethrow;
     }
   }
@@ -901,10 +896,6 @@ class _ProfileScreenState extends State<ProfileScreen> {
       return;
     }
     try {
-      final sessionService = Provider.of<SessionService>(
-        context,
-        listen: false,
-      );
       final res = await OdooSessionManager.callKwWithCompany({
         'model': 'res.partner',
         'method': 'read',
@@ -932,7 +923,7 @@ class _ProfileScreenState extends State<ProfileScreen> {
           });
         }
       }
-    } catch (e) {}
+    } catch (_) {}
   }
 
   Future<void> _fetchUserProfile({bool forceRefresh = false}) async {
@@ -1052,7 +1043,7 @@ class _ProfileScreenState extends State<ProfileScreen> {
           if (wd != null) {
             await prefs.setString(_cacheKeyUserWriteDate, wd);
           }
-        } catch (e) {}
+        } catch (_) {}
       } else {
         if (mounted) {
           setState(() {

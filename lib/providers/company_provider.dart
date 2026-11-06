@@ -44,7 +44,7 @@ class CompanyProvider extends ChangeNotifier {
     if (_selectedCompanyId == null) return null;
     try {
       return _companies.firstWhere((c) => c['id'] == _selectedCompanyId);
-    } catch (e) {
+    } catch (_) {
       return null;
     }
   }
@@ -120,7 +120,7 @@ class CompanyProvider extends ChangeNotifier {
                 session.copyWith(userId: uid),
               );
             }
-          } catch (e) {}
+          } catch (_) {}
         }
         final db = session.database;
 
@@ -224,7 +224,7 @@ class CompanyProvider extends ChangeNotifier {
           );
         },
       );
-    } on TimeoutException catch (e) {
+    } on TimeoutException {
       try {
         final session = _sessionService.currentSession;
         _companies = await _localDataSource.getAllCompanies(

@@ -172,7 +172,7 @@ class _CreditNoteDetailScreenState extends State<CreditNoteDetailScreen>
           });
         }
       }
-    } catch (e) {}
+    } catch (_) {}
   }
 
   Future<void> _fetchPayments() async {
@@ -186,7 +186,7 @@ class _CreditNoteDetailScreenState extends State<CreditNoteDetailScreen>
           _payments = paymentData;
         });
       }
-    } catch (e) {}
+    } catch (_) {}
   }
 
   void _showSnackBar(String message, {bool isError = false}) {
@@ -879,8 +879,6 @@ class _CreditNoteDetailScreenState extends State<CreditNoteDetailScreen>
     final backgroundColor = isDark ? Colors.grey[900] : Colors.grey[50];
 
     final displayName = creditNote.customerName;
-
-    final name = creditNote.name ?? 'Draft Credit Note';
 
     return Scaffold(
       backgroundColor: backgroundColor,
@@ -1934,7 +1932,7 @@ class _CreditNoteDetailScreenState extends State<CreditNoteDetailScreen>
     try {
       final date = DateTime.parse(parsed);
       return DateFormat('dd/MM/yyyy').format(date);
-    } catch (e) {
+    } catch (_) {
       return parsed;
     }
   }

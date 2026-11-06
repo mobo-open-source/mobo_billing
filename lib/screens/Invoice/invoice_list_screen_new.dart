@@ -369,14 +369,6 @@ class _InvoiceListScreenNewState extends State<InvoiceListScreenNew>
         return InvoiceListTile(
           invoice: invoice,
           onTap: () {
-            final partner = invoice.customerName.isNotEmpty
-                ? invoice.customerName
-                : 'Customer';
-            final invName = invoice.name.isEmpty
-                ? 'Draft Invoice'
-                : invoice.name;
-            final invId = invoice.id.toString();
-
             try {
               Provider.of<LastOpenedProvider>(
                 context,

@@ -175,7 +175,7 @@ class _SettingsScreenState extends State<SettingsScreen> {
           _authStatusDescription = description;
         });
       }
-    } catch (e) {
+    } catch (_) {
       if (mounted) {
         setState(() {
           _authStatusDescription = 'Authentication status unavailable';

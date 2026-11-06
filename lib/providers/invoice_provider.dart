@@ -419,7 +419,7 @@ class InvoiceProvider with ChangeNotifier {
       ], eagerError: false);
 
       await _fetchDailyRevenue().timeout(const Duration(seconds: 10));
-    } catch (e) {}
+    } catch (_) {}
   }
 
   /// Resets the invoice state to its initial values.
@@ -553,7 +553,7 @@ class InvoiceProvider with ChangeNotifier {
           throw TimeoutException('Loading invoices timed out after 30 seconds');
         },
       );
-    } on TimeoutException catch (e) {
+    } on TimeoutException {
       _setLoading(false);
 
       // A cached page is more useful than an error on an empty list.
@@ -778,8 +778,7 @@ class InvoiceProvider with ChangeNotifier {
         return invoice;
       }
       return DataCache.read<Invoice>(key);
-    } catch (e) {
-      if (kDebugMode) {}
+    } catch (_) {
       return DataCache.read<Invoice>(key);
     }
   }
@@ -799,7 +798,7 @@ class InvoiceProvider with ChangeNotifier {
             limit: ids.length,
           )
           .timeout(const Duration(seconds: 20));
-    } catch (e) {
+    } catch (_) {
       return [];
     }
   }
@@ -825,7 +824,7 @@ class InvoiceProvider with ChangeNotifier {
 
       _setLoading(false);
       return newInvoice;
-    } catch (e) {
+    } catch (_) {
       _setLoading(false);
       rethrow;
     }
@@ -844,7 +843,7 @@ class InvoiceProvider with ChangeNotifier {
 
       _setLoading(false);
       return invoiceId;
-    } catch (e) {
+    } catch (_) {
       _setLoading(false);
       rethrow;
     }
@@ -874,7 +873,7 @@ class InvoiceProvider with ChangeNotifier {
 
       _setLoading(false);
       return success;
-    } catch (e) {
+    } catch (_) {
       _setLoading(false);
       rethrow;
     }
@@ -901,7 +900,7 @@ class InvoiceProvider with ChangeNotifier {
 
       _setLoading(false);
       return success;
-    } catch (e) {
+    } catch (_) {
       _setLoading(false);
       rethrow;
     }
@@ -1025,7 +1024,6 @@ class InvoiceProvider with ChangeNotifier {
     } catch (_) {}
   }
 
-  /// Performs a simple name/partner search for invoices.
   /// Translates a status filter key into its `account.move` domain conditions.
   static List<dynamic> _statusDomainFor(String? filter) {
     switch (filter) {
@@ -1056,6 +1054,7 @@ class InvoiceProvider with ChangeNotifier {
     }
   }
 
+  /// Performs a simple name/partner search for invoices.
   Future<void> searchInvoices(
     String query, {
     int offset = 0,
@@ -1639,7 +1638,7 @@ class InvoiceProvider with ChangeNotifier {
       }
 
       _dailyRevenueData = chartData;
-    } catch (e) {
+    } catch (_) {
       _dailyRevenueData = [];
     }
   }
@@ -1684,10 +1683,10 @@ class InvoiceProvider with ChangeNotifier {
           if (paymentsNoState is List)
             return paymentsNoState.cast<Map<String, dynamic>>();
         }
-      } catch (e) {}
+      } catch (_) {}
 
       return [];
-    } catch (e) {
+    } catch (_) {
       return [];
     }
   }
@@ -1828,7 +1827,7 @@ class InvoiceProvider with ChangeNotifier {
             .toList();
         notifyListeners();
       }
-    } catch (e) {}
+    } catch (_) {}
   }
 
   /// Parses a human-readable group key from the Odoo read_group result map.
@@ -1851,7 +1850,7 @@ class InvoiceProvider with ChangeNotifier {
         return 'Undefined';
       }
       return value.toString();
-    } catch (e) {
+    } catch (_) {
       return 'Unknown';
     }
   }

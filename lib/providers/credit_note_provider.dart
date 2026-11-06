@@ -142,7 +142,7 @@ class CreditNoteProvider with ChangeNotifier {
           );
         },
       );
-    } on TimeoutException catch (e) {
+    } on TimeoutException {
       _setLoading(false);
 
       if (_creditNotes.isEmpty && _serveCachedNotes()) return;
@@ -364,7 +364,7 @@ class CreditNoteProvider with ChangeNotifier {
       }
       _setLoading(false);
       return success;
-    } catch (e) {
+    } catch (_) {
       _setLoading(false);
       rethrow;
     }
@@ -529,7 +529,7 @@ class CreditNoteProvider with ChangeNotifier {
       final customer = Customer.fromJson(res.first);
       DataCache.write(key, customer);
       return customer;
-    } catch (e) {
+    } catch (_) {
       return DataCache.read<Customer>(key);
     }
   }
@@ -551,7 +551,7 @@ class CreditNoteProvider with ChangeNotifier {
       final payments = await _apiService.getInvoicePayments(id);
       DataCache.write(key, payments);
       return payments;
-    } catch (e) {
+    } catch (_) {
       return DataCache.read<List<Map<String, dynamic>>>(key) ?? [];
     }
   }
@@ -666,7 +666,7 @@ class CreditNoteProvider with ChangeNotifier {
           'Loading group invoices timed out after 60 seconds',
         ),
       );
-    } catch (e) {}
+    } catch (_) {}
   }
 
   String _getGroupKeyFromReadGroup(dynamic value) {

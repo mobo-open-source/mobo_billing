@@ -3,6 +3,7 @@
 /// Odoo 17-19 return a binary field as a base64 string, or `false` when empty.
 /// Odoo 20 returns `{"content": "<base64>", "size": 123, "filename": "me.png"}`
 /// (filename only if set), or `false` when empty.
+library;
 
 /// Returns the base64 content of an Odoo binary field value, or `''` when the
 /// value is empty or not a binary value.

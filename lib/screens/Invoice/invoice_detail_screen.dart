@@ -70,10 +70,6 @@ class _InvoiceDetailScreenState extends State<InvoiceDetailScreen>
 
       try {
         final inv = widget.invoice;
-        final partner = inv.customerName.isNotEmpty
-            ? inv.customerName
-            : 'Customer';
-        final invName = inv.name.isEmpty ? 'Draft Invoice' : inv.name;
         final invId = inv.id.toString();
 
         if (invId.isNotEmpty) {
@@ -168,7 +164,7 @@ class _InvoiceDetailScreenState extends State<InvoiceDetailScreen>
           });
         }
       }
-    } catch (e) {}
+    } catch (_) {}
   }
 
   Future<void> _fetchPayments() async {
@@ -185,7 +181,7 @@ class _InvoiceDetailScreenState extends State<InvoiceDetailScreen>
           _payments = paymentData;
         });
       }
-    } catch (e) {}
+    } catch (_) {}
   }
 
   void _showSnackBar(String message, {bool isError = false}) {
@@ -207,8 +203,6 @@ class _InvoiceDetailScreenState extends State<InvoiceDetailScreen>
     final displayName = invoice.customerName.isNotEmpty
         ? invoice.customerName
         : 'Unknown Customer';
-
-    final invoiceNumber = invoice.name.isEmpty ? 'Draft Invoice' : invoice.name;
 
     return Stack(
       children: [
@@ -1574,7 +1568,7 @@ class _InvoiceDetailScreenState extends State<InvoiceDetailScreen>
     try {
       final date = DateTime.parse(parsed);
       return DateFormat('MMM dd, yyyy').format(date);
-    } catch (e) {
+    } catch (_) {
       return 'Not specified';
     }
   }

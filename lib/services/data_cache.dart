@@ -95,7 +95,7 @@ class DataCache {
       final value = await fetch();
       write(key, value);
       return value;
-    } catch (e) {
+    } catch (_) {
       final cached = read<T>(key);
       if (cached != null) return cached;
       rethrow;
@@ -105,7 +105,6 @@ class DataCache {
   @visibleForTesting
   static int get entryCount => _entries.length;
 
-  // --- Key builders --------------------------------------------------------
   // Keeping key construction here stops the providers from drifting apart on
   // naming and makes prefix invalidation reliable.
 

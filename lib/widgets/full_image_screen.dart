@@ -74,8 +74,7 @@ class _FullImageScreenState extends State<FullImageScreen> {
           }
         }
       }
-    } catch (e) {
-    } finally {
+    } catch (_) {} finally {
       if (mounted) {
         setState(() => _isLoadingHighRes = false);
       }
@@ -205,7 +204,7 @@ class _FullImageScreenState extends State<FullImageScreen> {
           } catch (_) {}
         }
       }
-    } catch (e) {}
+    } catch (_) {}
     return _buildErrorIcon(isDark);
   }
 

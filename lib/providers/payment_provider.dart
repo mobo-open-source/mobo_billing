@@ -149,7 +149,7 @@ class PaymentProvider with ChangeNotifier {
               limit,
               'date desc, id desc',
             );
-          } catch (e) {
+          } catch (_) {
             return await _apiService.searchRead(
               'account.payment',
               domain,
@@ -184,7 +184,7 @@ class PaymentProvider with ChangeNotifier {
           throw TimeoutException('Loading payments timed out after 30 seconds');
         },
       );
-    } on TimeoutException catch (e) {
+    } on TimeoutException {
       _setLoading(false);
 
       if (_payments.isEmpty && _serveCachedPayments()) return;
@@ -294,7 +294,7 @@ class PaymentProvider with ChangeNotifier {
             offset,
             limit,
           );
-        } catch (e) {
+        } catch (_) {
           return await _apiService.searchRead(
             'account.payment',
             domain,
@@ -377,7 +377,7 @@ class PaymentProvider with ChangeNotifier {
               onTimeout: () =>
                   throw TimeoutException('Loading payment details timed out'),
             );
-      } catch (e) {
+      } catch (_) {
         results = await _apiService.searchRead(
           'account.payment',
           [
@@ -403,7 +403,7 @@ class PaymentProvider with ChangeNotifier {
         return results.first;
       }
       return DataCache.read<Map<String, dynamic>>(cacheKey);
-    } catch (e) {
+    } catch (_) {
       return DataCache.read<Map<String, dynamic>>(cacheKey);
     }
   }
@@ -791,7 +791,7 @@ class PaymentProvider with ChangeNotifier {
 
       _isLoading = false;
       notifyListeners();
-    } catch (e) {
+    } catch (_) {
       if (_groupSummary.isEmpty) {
         _groupSummary = {};
         _loadedGroups = {};
@@ -849,7 +849,7 @@ class PaymentProvider with ChangeNotifier {
           1000,
           'date desc, id desc',
         );
-      } catch (e) {
+      } catch (_) {
         results = await _apiService.searchRead(
           'account.payment',
           fullDomain,
@@ -873,7 +873,7 @@ class PaymentProvider with ChangeNotifier {
           .map((p) => Payment.fromJson(p))
           .toList();
       notifyListeners();
-    } catch (e) {}
+    } catch (_) {}
   }
 
   /// Extracts a human-readable group name from an Odoo read_group result.

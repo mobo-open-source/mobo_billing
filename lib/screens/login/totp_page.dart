@@ -801,7 +801,7 @@ class _TotpPageState extends State<TotpPage> {
           return;
         }
       }
-    } catch (e) {
+    } catch (_) {
       if (mounted) {
         setState(() {
           _error = 'Authentication failed. Please try again.';
@@ -938,7 +938,7 @@ class _TotpPageState extends State<TotpPage> {
         }
         return false;
       }
-    } catch (e) {
+    } catch (_) {
       if (mounted && !_verifying) {
         setState(() {
           _error = 'Invalid code or login failed. Please try again.';

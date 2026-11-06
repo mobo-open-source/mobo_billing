@@ -23,8 +23,6 @@ class SwitchAccountWidget extends StatelessWidget {
 
     return Consumer<SessionService>(
       builder: (context, sessionService, child) {
-        final currentSession = sessionService.currentSession;
-
         final otherAccounts = sessionService.storedAccounts.where((account) {
           return !_isCurrentAccount(account, sessionService);
         }).toList();

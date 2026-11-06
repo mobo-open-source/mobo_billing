@@ -166,7 +166,7 @@ class _SplashScreenState extends State<SplashScreen> {
           _proceedNext();
         }
       });
-    } catch (e) {
+    } catch (_) {
       await Future.delayed(const Duration(seconds: 1));
       if (mounted) _proceedNext();
     }

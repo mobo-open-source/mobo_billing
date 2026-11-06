@@ -177,7 +177,7 @@ class AuthProvider with ChangeNotifier {
 
       _setLoading(false);
       return false;
-    } catch (e) {
+    } catch (_) {
       _setLoading(false);
       return false;
     }
@@ -216,14 +216,14 @@ class AuthProvider with ChangeNotifier {
           notifyListeners();
         }
       }
-    } catch (e) {}
+    } catch (_) {}
   }
 
   /// Logs out the user and clears all session-related data.
   Future<void> logout() async {
     try {
       await _sessionService.logout();
-    } catch (e) {
+    } catch (_) {
       await _apiService.logout();
       await OdooSessionManager.logout();
     }
@@ -346,7 +346,7 @@ class AuthProvider with ChangeNotifier {
             notifyListeners();
           }
         }
-      } catch (e) {}
+      } catch (_) {}
     }
   }
 
@@ -387,7 +387,7 @@ class AuthProvider with ChangeNotifier {
         target.serverUrl,
         target.sessionId,
       ).timeout(const Duration(seconds: 15));
-    } catch (e) {
+    } catch (_) {
       return false;
     }
   }

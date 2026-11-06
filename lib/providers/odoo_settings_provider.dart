@@ -56,7 +56,7 @@ class OdooSettingsProvider extends ChangeNotifier {
         _settings = OdooInvoiceSettings.fromJson(jsonMap);
         notifyListeners();
       }
-    } catch (e) {}
+    } catch (_) {}
   }
 
   /// Persists the provided settings to the local cache.
@@ -66,7 +66,7 @@ class OdooSettingsProvider extends ChangeNotifier {
       final jsonString = json.encode(settings.toJson());
       final key = _getEffectiveCacheKey();
       await prefs.setString(key, jsonString);
-    } catch (e) {}
+    } catch (_) {}
   }
 
   /// Fetches invoice-related settings from the Odoo server.

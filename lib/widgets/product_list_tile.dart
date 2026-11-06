@@ -236,7 +236,7 @@ class ProductListTile extends StatelessWidget {
           fit: BoxFit.cover,
           errorBuilder: (context, error, stackTrace) => _buildAvatarFallback(),
         );
-      } catch (e) {
+      } catch (_) {
         imageWidget = _buildAvatarFallback();
       }
     } else {

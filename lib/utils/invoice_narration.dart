@@ -1,10 +1,11 @@
-import 'odoo_html_utils.dart';
-
 /// An invoice's customer notes and its terms & conditions.
 ///
 /// Odoo keeps both in one HTML field, `account.move.narration`, so the terms
 /// are written as their own section under a "Terms & Conditions" heading and
 /// split back out on that heading when the invoice is opened again.
+library;
+
+import 'odoo_html_utils.dart';
 
 /// Splits a `narration` value into the notes and terms the form edits.
 ///

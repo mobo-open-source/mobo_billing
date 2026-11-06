@@ -41,17 +41,17 @@ class ResetPasswordService {
         cleanUrl = cleanUrl.substring(0, cleanUrl.length - 1);
       }
 
-      /// The browser-aligned flow mirrors how Odoo's own web UI performs the
-      /// reset, so it is tried first.
+      // The browser-aligned flow mirrors how Odoo's own web UI performs the
+      // reset, so it is tried first.
       final webFlowResult = await _tryWebInterfaceReset(
         cleanUrl,
         database,
         login,
       );
 
-      /// Only a success short-circuits. Anything else falls through to the
-      /// endpoint scan below — the browser-aligned flow failing does not mean
-      /// the other reset endpoints will.
+      // Only a success short-circuits. Anything else falls through to the
+      // endpoint scan below — the browser-aligned flow failing does not mean
+      // the other reset endpoints will.
       if (webFlowResult['success'] == true) {
         return webFlowResult;
       }
@@ -69,10 +69,10 @@ class ResetPasswordService {
       Map<String, String>? cookies;
       bool requiresRecaptcha = false;
 
-      /// A `?db=` alone is not enough here either: Odoo answers it with a
-      /// redirect whose cookie the auto-follow discards, so every endpoint
-      /// below would be probed against a database-less session and 404 on a
-      /// multi-database host. Bind once, then probe with that session.
+      // A `?db=` alone is not enough here either: Odoo answers it with a
+      // redirect whose cookie the auto-follow discards, so every endpoint
+      // below would be probed against a database-less session and 404 on a
+      // multi-database host. Bind once, then probe with that session.
       final scanCookies = await _bindDatabaseSession(cleanUrl, database);
 
       for (final endpoint in possibleEndpoints) {
@@ -97,14 +97,14 @@ class ResetPasswordService {
 
             if (body.contains('password') &&
                 (body.contains('reset') || body.contains('forgot'))) {
-              /// Odoo's own error pages announce themselves with a
-              /// `<code> | <reason>` title, which is what these match.
-              ///
-              /// A bare `contains('error')` used to sit alongside them and
-              /// was actively harmful: Odoo's login layout ships markup and
-              /// scripts mentioning "error" on the *successful* reset page
-              /// too, so a perfectly good form was liable to be thrown away
-              /// and the scan report that no endpoint works.
+              // Odoo's own error pages announce themselves with a
+              // `<code> | <reason>` title, which is what these match.
+              //
+              // A bare `contains('error')` used to sit alongside them and
+              // was actively harmful: Odoo's login layout ships markup and
+              // scripts mentioning "error" on the *successful* reset page
+              // too, so a perfectly good form was liable to be thrown away
+              // and the scan report that no endpoint works.
               if (!body.contains('400 |') && !body.contains('404 |')) {
                 if (body.contains('<form') &&
                     (body.contains('name="login"') ||
@@ -129,7 +129,7 @@ class ResetPasswordService {
               break;
             }
           }
-        } catch (e) {
+        } catch (_) {
           continue;
         }
       }
@@ -143,7 +143,7 @@ class ResetPasswordService {
         );
       }
 
-      /// reCAPTCHA cannot be satisfied from a plain HTTP POST.
+      // reCAPTCHA cannot be satisfied from a plain HTTP POST.
       if (requiresRecaptcha) {
         return {
           'success': false,
@@ -171,10 +171,10 @@ class ResetPasswordService {
       };
 
       if (cookies != null) {
-        /// Names included, not just values: `values.join` produced a
-        /// malformed `Cookie` header, so the session established above was
-        /// never actually sent and this POST ran against a fresh, unbound
-        /// session.
+        // Names included, not just values: `values.join` produced a
+        // malformed `Cookie` header, so the session established above was
+        // never actually sent and this POST ran against a fresh, unbound
+        // session.
         headers['Cookie'] = _cookieHeader(cookies);
       }
 
@@ -260,9 +260,9 @@ class ResetPasswordService {
                 'message': 'User not found or invalid email address.',
               };
             }
-          } catch (e) {
-            /// The POST already succeeded; only the follow-up GET failed, so
-            /// fall through to the redirect-means-success case below.
+          } catch (_) {
+            // The POST already succeeded; only the follow-up GET failed, so
+            // fall through to the redirect-means-success case below.
           }
         }
 
@@ -522,9 +522,9 @@ class ResetPasswordService {
         webFlowResult ?? await _tryWebInterfaceReset(cleanUrl, database, login);
 
     try {
-      /// The public signup endpoint, which needs no authenticated session —
-      /// unlike `/web/dataset/call_kw`, which rejects an anonymous caller
-      /// before `res.users.reset_password` is ever reached.
+      // The public signup endpoint, which needs no authenticated session —
+      // unlike `/web/dataset/call_kw`, which rejects an anonymous caller
+      // before `res.users.reset_password` is ever reached.
       final signupUrl = '$cleanUrl/auth_signup/signup';
 
       final signupBody = {
@@ -566,9 +566,9 @@ class ResetPasswordService {
         }
       }
 
-      /// The signup API didn't do it either — report what the web flow found.
+      // The signup API didn't do it either — report what the web flow found.
       return await webFlowFallback();
-    } catch (e) {
+    } catch (_) {
       return await webFlowFallback();
     }
   }
@@ -582,37 +582,37 @@ class ResetPasswordService {
       final loginUrl = '$cleanUrl/web/login';
       final resetUrl = '$cleanUrl/web/reset_password';
 
-      /// 1) Bind a session to the database before touching the reset route.
-      ///
-      /// This is the step whose absence produced a 404 even on servers where
-      /// password reset is switched on. `/web/reset_password` is declared
-      /// `auth='public'`, and Odoo only routes non-`auth='none'` endpoints
-      /// once a database is resolved for the request. Resolution comes from
-      /// the session or, failing that, from there being exactly one database
-      /// on the host:
-      ///
-      /// ```python
-      /// all_dbs = db_list(force=True, host=host)
-      /// if len(all_dbs) == 1:
-      ///     dbname = all_dbs[0]  # monodb
-      /// ```
-      ///
-      /// On a single-database server that fallback silently rescued the old
-      /// code. On a multi-database host it yields no database, the request
-      /// falls back to the `auth='none'`-only router, `/web/reset_password`
-      /// isn't in it, and werkzeug raises NotFound — a 404 that says nothing
-      /// about whether reset is enabled, because Odoo never got far enough
-      /// to look.
-      ///
-      /// `ensure_db()` is the documented way out: hand `/web/login` a `db`
-      /// query parameter and it pins the session to that database, then 302s
-      /// back to the same URL so the cookie is set.
+      // 1) Bind a session to the database before touching the reset route.
+      //
+      // This is the step whose absence produced a 404 even on servers where
+      // password reset is switched on. `/web/reset_password` is declared
+      // `auth='public'`, and Odoo only routes non-`auth='none'` endpoints
+      // once a database is resolved for the request. Resolution comes from
+      // the session or, failing that, from there being exactly one database
+      // on the host:
+      //
+      // ```python
+      // all_dbs = db_list(force=True, host=host)
+      // if len(all_dbs) == 1:
+      //     dbname = all_dbs[0]  # monodb
+      // ```
+      //
+      // On a single-database server that fallback silently rescued the old
+      // code. On a multi-database host it yields no database, the request
+      // falls back to the `auth='none'`-only router, `/web/reset_password`
+      // isn't in it, and werkzeug raises NotFound — a 404 that says nothing
+      // about whether reset is enabled, because Odoo never got far enough
+      // to look.
+      //
+      // `ensure_db()` is the documented way out: hand `/web/login` a `db`
+      // query parameter and it pins the session to that database, then 302s
+      // back to the same URL so the cookie is set.
       Map<String, String> cookies = {};
 
       cookies.addAll(await _bindDatabaseSession(cleanUrl, database));
 
-      /// 2) Load the login page with whatever session we now hold, so any
-      /// further cookies (CSRF material among them) are picked up.
+      // 2) Load the login page with whatever session we now hold, so any
+      // further cookies (CSRF material among them) are picked up.
       final initialGet = await http
           .get(
             Uri.parse('$loginUrl?redirect=/web/login'),
@@ -628,9 +628,9 @@ class ResetPasswordService {
         cookies.addAll(_parseCookies(initialSetCookie));
       }
 
-      /// 3) Load the reset form. The session now carries the database, so
-      /// Odoo routes this through the normal dispatcher instead of the
-      /// `auth='none'` one.
+      // 3) Load the reset form. The session now carries the database, so
+      // Odoo routes this through the normal dispatcher instead of the
+      // `auth='none'` one.
       final resetGet = await http
           .get(
             Uri.parse('$resetUrl?redirect=/web/login'),
@@ -666,7 +666,6 @@ class ResetPasswordService {
       formData['login'] = login;
       formData['redirect'] = '/web/login';
 
-      /// 4) Submit the reset form back to `/web/reset_password`.
       final postHeaders = {
         'Content-Type': 'application/x-www-form-urlencoded',
         'User-Agent':
@@ -710,7 +709,7 @@ class ResetPasswordService {
           };
         }
 
-        /// If ambiguous, assume success like the browser flow
+        // If ambiguous, assume success like the browser flow
         return {
           'success': true,
           'message':
@@ -718,16 +717,16 @@ class ResetPasswordService {
         };
       }
 
-      /// A failure here no longer claims success. The old code returned
-      /// "request submitted" for every non-200, which told users an email was
-      /// on its way when nothing had been sent — and stopped the endpoint
-      /// scan in `sendResetPasswordEmail` from ever running.
+      // A failure here no longer claims success. The old code returned
+      // "request submitted" for every non-200, which told users an email was
+      // on its way when nothing had been sent — and stopped the endpoint
+      // scan in `sendResetPasswordEmail` from ever running.
       return {
         'success': false,
         'message':
             'Unable to reset password automatically. Please try again later or contact your administrator.',
       };
-    } catch (e) {
+    } catch (_) {
       return {
         'success': false,
         'message':
@@ -770,8 +769,8 @@ class ResetPasswordService {
       if (setCookie != null) return _parseCookies(setCookie);
       return const {};
     } catch (_) {
-      /// Callers stay correct without this — a single-database server
-      /// resolves the database on its own — so a failure here is not fatal.
+      // Callers stay correct without this — a single-database server
+      // resolves the database on its own — so a failure here is not fatal.
       return const {};
     } finally {
       client.close();
@@ -795,14 +794,14 @@ class ResetPasswordService {
       cookies.entries.map((e) => '${e.key}=${e.value}').join('; ');
 
   static Map<String, String> _parseCookies(String cookieHeader) {
-    /// Parse multiple cookies from a combined Set-Cookie header value.
-    /// Strategy: capture name=value pairs that occur at the beginning or just
-    /// after ", " and stop at the first semicolon (attributes come after
-    /// semicolons).
-    ///
-    /// The previous `split(',')` split *inside* cookie attributes too — an
-    /// `Expires=Wed, 21 Oct 2026 ...` alone was enough to turn one cookie
-    /// into several bogus entries.
+    // Parse multiple cookies from a combined Set-Cookie header value.
+    // Strategy: capture name=value pairs that occur at the beginning or just
+    // after ", " and stop at the first semicolon (attributes come after
+    // semicolons).
+    //
+    // The previous `split(',')` split *inside* cookie attributes too — an
+    // `Expires=Wed, 21 Oct 2026 ...` alone was enough to turn one cookie
+    // into several bogus entries.
     final cookies = <String, String>{};
     final cookiePattern = RegExp(
       r'(?:(?<=^)|(?<=,\s))([^=;,\s]+)=([^;\r\n,]+)',

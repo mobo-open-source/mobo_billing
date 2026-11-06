@@ -391,8 +391,6 @@ class _ProductsScreenState extends State<ProductsScreen> {
   void _navigateToDetails(Product product) async {
     try {
       final id = product.id.toString();
-      final name = product.name;
-      final category = product.categoryName;
       if (id.isNotEmpty) {
         await Provider.of<LastOpenedProvider>(
           context,

@@ -172,7 +172,7 @@ class _CreatePaymentScreenState extends State<CreatePaymentScreen>
             );
             _selectCustomer(customer);
           }
-        } catch (e) {}
+        } catch (_) {}
       }
 
       // Don't overwrite the journal the edited payment already uses.
@@ -249,7 +249,7 @@ class _CreatePaymentScreenState extends State<CreatePaymentScreen>
         ],
       );
       if (result.isNotEmpty) record = result.first;
-    } catch (e) {
+    } catch (_) {
       record = null;
     }
 
@@ -319,7 +319,7 @@ class _CreatePaymentScreenState extends State<CreatePaymentScreen>
                 : null,
           );
         }
-      } catch (e) {
+      } catch (_) {
         _selectedCustomer = Contact(id: partnerId, name: payment.partnerName);
       }
       _customerSearchController.text = _selectedCustomer?.name ?? '';
@@ -551,13 +551,13 @@ class _CreatePaymentScreenState extends State<CreatePaymentScreen>
             res[0]['name'] != false) {
           paymentName = res[0]['name'].toString();
         }
-      } catch (e) {}
+      } catch (_) {}
 
       try {
         await _apiService.call('account.payment', 'action_post', [
           [paymentId],
         ]);
-      } catch (e) {}
+      } catch (_) {}
 
       if (dialogContext != null && Navigator.of(dialogContext!).canPop()) {
         Navigator.of(dialogContext!).pop();
@@ -567,7 +567,7 @@ class _CreatePaymentScreenState extends State<CreatePaymentScreen>
         try {
           ReviewService().trackSignificantEvent();
           await showPaymentCreatedConfettiDialog(context, paymentName);
-        } catch (e) {}
+        } catch (_) {}
         if (mounted) {
           ReviewService().checkAndShowRating(context);
           Navigator.pop(context, true);

@@ -125,7 +125,8 @@ class _DashboardScreenState extends State<DashboardScreen>
           );
         },
       );
-    } on TimeoutException catch (e) {
+    } on TimeoutException {
+      // A timeout keeps whatever the dashboard already shows, with no error.
     } catch (e) {
       if (mounted && invoiceProvider.dashboardLoaded) {
         CustomSnackbar.showError(
@@ -1021,7 +1022,7 @@ class _DashboardScreenState extends State<DashboardScreen>
 
         default:
       }
-    } catch (e) {}
+    } catch (_) {}
   }
 
   void _navigateToPage(String route) {

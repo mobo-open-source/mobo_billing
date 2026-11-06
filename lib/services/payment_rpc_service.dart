@@ -34,7 +34,6 @@ class PaymentRpcService {
         }
 
         final payment = paymentCheck.first;
-        final paymentState = payment['state']?.toString() ?? 'draft';
         final paymentName =
             (payment['name'] is String &&
                 (payment['name'] as String).isNotEmpty)
@@ -60,7 +59,7 @@ class PaymentRpcService {
             ]);
             success = true;
           }
-        } catch (e) {}
+        } catch (_) {}
 
         if (!success) {
           try {
@@ -88,7 +87,7 @@ class PaymentRpcService {
                     [{}],
                     {'context': odoo18Context},
                   );
-                } catch (e) {
+                } catch (_) {
                   wizardId = await apiService.call(
                     'mail.compose.message',
                     'create',
@@ -108,7 +107,7 @@ class PaymentRpcService {
                 }
               }
             }
-          } catch (e) {}
+          } catch (_) {}
         }
 
         if (!success) {
@@ -152,7 +151,7 @@ class PaymentRpcService {
                 [{}],
                 {'context': odoo18Context},
               );
-            } catch (e) {
+            } catch (_) {
               final legacyContext = {
                 ...baseContext,
                 'default_res_id': paymentId,
@@ -174,7 +173,7 @@ class PaymentRpcService {
               );
               success = true;
             }
-          } catch (e) {}
+          } catch (_) {}
         }
 
         // Last resort when no receipt template could be used: send the invoice
@@ -211,7 +210,7 @@ class PaymentRpcService {
           throw Exception('Sending payment receipt timed out after 30 seconds');
         },
       );
-    } catch (e) {
+    } catch (_) {
       if (context.mounted) {
         closeLoadingDialog();
       }

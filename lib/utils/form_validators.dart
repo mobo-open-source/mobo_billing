@@ -1,5 +1,6 @@
 /// Shared `TextFormField` validators, so every form accepts and rejects the
 /// same input with the same message.
+library;
 
 /// local@domain.tld — at least one dot in the domain, a 2+ letter TLD, and no
 /// spaces anywhere. Deliberately simpler than RFC 5322: it catches typos

@@ -64,7 +64,7 @@ class OdooApiService {
     try {
       final rpcDbs = await _getDatabasesRpc(cleanUrl, client);
       if (rpcDbs.isNotEmpty) dbs.addAll(rpcDbs);
-    } catch (e) {}
+    } catch (_) {}
 
     if (dbs.isEmpty) {
       final discoveredDb = await _scrapeDatabaseName(cleanUrl);
@@ -108,7 +108,7 @@ class OdooApiService {
       }
 
       return _extractDbFromHtml(response.body);
-    } catch (e) {}
+    } catch (_) {}
     return null;
   }
 
@@ -580,7 +580,7 @@ class OdooApiService {
               if (db != null) {
                 return db;
               }
-            } catch (e) {}
+            } catch (_) {}
           }
           return null;
         }
@@ -631,7 +631,7 @@ class OdooApiService {
                 final scraped = _extractDbFromHtml(resp.body);
                 if (scraped != null) return scraped;
               }
-            } catch (e) {
+            } catch (_) {
               final scraped = _extractDbFromHtml(resp.body);
               if (scraped != null) return scraped;
             }
@@ -669,7 +669,7 @@ class OdooApiService {
                   final scraped = _extractDbFromHtml(resp.body);
                   if (scraped != null) return scraped;
                 }
-              } catch (e) {
+              } catch (_) {
                 final scraped = _extractDbFromHtml(resp.body);
                 if (scraped != null) return scraped;
               }
@@ -705,7 +705,7 @@ class OdooApiService {
 
       final probeDb = await _probeDbWithRpc(cleanUrl, cookies: cookieHeader);
       if (probeDb != null) return probeDb;
-    } catch (e) {
+    } catch (_) {
       try {
         final probeDb = await _probeDbWithRpc(baseUrl);
         if (probeDb != null) return probeDb;
@@ -964,8 +964,7 @@ class OdooApiService {
       final result = await call(model, 'has_access', [[], 'read']);
       if (result is bool) return result;
       return true;
-    } catch (e) {
-      debugPrint('[_checkModelReadAccess] has_access failed for $model: $e');
+    } catch (_) {
       try {
         final result = await call(
           model,
@@ -975,11 +974,7 @@ class OdooApiService {
         );
         if (result is bool) return result;
         return true;
-      } catch (fallbackError) {
-        debugPrint(
-          '[_checkModelReadAccess] check_access_rights fallback also failed '
-          'for $model: $fallbackError',
-        );
+      } catch (_) {
         return true;
       }
     }
@@ -997,16 +992,12 @@ class OdooApiService {
       );
 
       return count > 0;
-    } catch (e) {
-      debugPrint('[isModuleInstalled] ir.module.module check failed: $e');
+    } catch (_) {
       try {
         await call('account.move', 'search_count', [[]], {'limit': 1});
 
         return true;
-      } catch (fallbackError) {
-        debugPrint(
-          '[isModuleInstalled] account.move fallback also failed: $fallbackError',
-        );
+      } catch (_) {
         return false;
       }
     }
@@ -1041,7 +1032,7 @@ class OdooApiService {
         ['state', '=', 'installed'],
       ]);
       return count is int && count > 0;
-    } catch (e) {
+    } catch (_) {
       // Same fallback as isModuleInstalled: a non-admin may not read
       // ir.module.module, but can count moves if accounting is there.
       try {
@@ -1154,11 +1145,8 @@ class OdooApiService {
     try {
       final res = await read('account.move', [invoiceId], primaryFields);
       if (res.isNotEmpty) header = res.first;
-    } catch (e) {}
+    } catch (_) {}
 
-    header ??= (() {
-      return null;
-    })();
     if (header == null) {
       final res = await read('account.move', [invoiceId], fallbackFields);
       if (res.isEmpty) throw Exception('Invoice not found');
@@ -1208,7 +1196,7 @@ class OdooApiService {
       } else {
         header['invoice_lines'] = <Map<String, dynamic>>[];
       }
-    } catch (e) {
+    } catch (_) {
       header['invoice_lines'] = <Map<String, dynamic>>[];
     }
 
@@ -1227,7 +1215,7 @@ class OdooApiService {
         ]);
         header['journal_items'] = journalItems;
       }
-    } catch (e) {}
+    } catch (_) {}
 
     return header;
   }
@@ -1257,7 +1245,7 @@ class OdooApiService {
       );
 
       return payments;
-    } catch (e) {
+    } catch (_) {
       return [];
     }
   }
@@ -1309,7 +1297,7 @@ class OdooApiService {
         ['name', 'payment_method_id', 'payment_type', 'journal_id'],
       );
       return methods;
-    } catch (e) {
+    } catch (_) {
       return [];
     }
   }
@@ -1324,7 +1312,7 @@ class OdooApiService {
       invoiceId = result as int;
     }
 
-    final createdInvoice = await read(
+    await read(
       'account.move',
       [invoiceId],
       ['partner_id', 'journal_id', 'move_type', 'state', 'invoice_line_ids'],
@@ -1386,10 +1374,9 @@ class OdooApiService {
         if (refreshedRecs.isNotEmpty) {
           final refreshedPartnerId = refreshedRecs.first['partner_id'];
 
-          if (refreshedPartnerId != null &&
-              !(refreshedPartnerId is bool && refreshedPartnerId == false) &&
-              !(refreshedPartnerId is List && refreshedPartnerId.isEmpty)) {
-          } else {
+          if (refreshedPartnerId == null ||
+              (refreshedPartnerId is bool && refreshedPartnerId == false) ||
+              (refreshedPartnerId is List && refreshedPartnerId.isEmpty)) {
             throw Exception(
               'The field \'Customer\' is required, please complete it to validate the Customer Invoice.',
             );
@@ -1485,7 +1472,7 @@ class OdooApiService {
       }
 
       return result == true;
-    } catch (e) {
+    } catch (_) {
       rethrow;
     }
   }
@@ -1505,7 +1492,7 @@ class OdooApiService {
       }
 
       return result == true;
-    } catch (e) {
+    } catch (_) {
       rethrow;
     }
   }
@@ -1552,7 +1539,7 @@ class OdooApiService {
       }
 
       return result == true;
-    } catch (e) {
+    } catch (_) {
       rethrow;
     }
   }
@@ -1589,7 +1576,7 @@ class OdooApiService {
       }
 
       return await unlink('account.move', [invoiceId]);
-    } catch (e) {
+    } catch (_) {
       rethrow;
     }
   }
@@ -1607,7 +1594,7 @@ class OdooApiService {
       } else {
         throw Exception('Failed to duplicate invoice: Invalid response');
       }
-    } catch (e) {
+    } catch (_) {
       rethrow;
     }
   }
@@ -1804,7 +1791,7 @@ class OdooApiService {
         'reconcile',
         'currency_id',
       ]);
-    } catch (e) {
+    } catch (_) {
       try {
         List<dynamic> fallbackDomain = [];
         if (accountType != null) {
@@ -1826,7 +1813,7 @@ class OdooApiService {
           'reconcile',
           'currency_id',
         ]);
-      } catch (fallbackError) {
+      } catch (_) {
         throw Exception(
           'Failed to load accounts. Please check your Odoo server configuration.',
         );
@@ -1850,7 +1837,7 @@ class OdooApiService {
         double target = double.parse(targetMatch.group(1)!);
         return current >= target;
       }
-    } catch (e) {}
+    } catch (_) {}
     return false;
   }
 
@@ -1971,7 +1958,7 @@ class OdooApiService {
             },
           )
           .toList();
-    } catch (e) {
+    } catch (_) {
       return [];
     }
   }
@@ -2071,7 +2058,7 @@ class OdooApiService {
                 return data['db'];
               }
             }
-          } catch (e) {}
+          } catch (_) {}
         }
       }
 
@@ -2187,16 +2174,6 @@ class OdooApiService {
           return db;
         }
       }
-
-      final sessionInfoIndex = body.indexOf('session_info');
-      if (sessionInfoIndex != -1) {
-        final start = (sessionInfoIndex - 200) < 0
-            ? 0
-            : (sessionInfoIndex - 200);
-        final end = (sessionInfoIndex + 1000) > body.length
-            ? body.length
-            : (sessionInfoIndex + 1000);
-      } else {}
     } catch (_) {}
     return null;
   }
@@ -2308,7 +2285,7 @@ class OdooApiService {
                   },
                 )
                 .timeout(const Duration(seconds: 5));
-          } catch (e) {}
+          } catch (_) {}
 
           response = await doPost(mergedCookies);
         } else {

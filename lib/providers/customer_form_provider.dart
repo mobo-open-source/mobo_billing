@@ -144,7 +144,7 @@ class CustomerFormProvider extends ChangeNotifier {
             (e) => {'value': e['id'].toString(), 'label': e['name'].toString()},
           )
           .toList();
-    } catch (e) {
+    } catch (_) {
       _titleOptions = [];
     }
   }
@@ -210,7 +210,7 @@ class CustomerFormProvider extends ChangeNotifier {
         notifyListeners();
         return _pickedImage;
       }
-    } catch (e) {}
+    } catch (_) {}
     return null;
   }
 
@@ -263,7 +263,7 @@ class CustomerFormProvider extends ChangeNotifier {
 
       _isOcrLoading = false;
       notifyListeners();
-    } catch (e) {
+    } catch (_) {
       _isOcrLoading = false;
       notifyListeners();
       return null;

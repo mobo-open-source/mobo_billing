@@ -323,7 +323,7 @@ class _CreateInvoiceScreenState extends State<CreateInvoiceScreen>
             isOffline: _isOffline,
           ) ??
           [];
-    } catch (e) {}
+    } catch (_) {}
   }
 
   Future<void> _loadShippingAddresses(int partnerId) async {
@@ -342,7 +342,7 @@ class _CreateInvoiceScreenState extends State<CreateInvoiceScreen>
         _selectedShippingAddressId = null;
       }
       setState(() {});
-    } catch (e) {}
+    } catch (_) {}
   }
 
   /// Loads an existing draft invoice into the form so it can be edited.

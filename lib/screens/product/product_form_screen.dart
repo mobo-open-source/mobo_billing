@@ -456,7 +456,7 @@ class _ProductFormScreenState extends State<ProductFormScreen>
           backgroundColor: primaryColor.withOpacity(.1),
           backgroundImage: MemoryImage(bytes),
         );
-      } catch (e) {
+      } catch (_) {
         photoWidget = CircleAvatar(
           radius: 48,
           backgroundColor: primaryColor.withOpacity(.1),
@@ -1293,7 +1293,7 @@ class _ProductFormScreenState extends State<ProductFormScreen>
       }
 
       if (widget.product != null) {
-        final result = await _apiService.write('product.product', [
+        await _apiService.write('product.product', [
           widget.product!.id,
         ], productData);
 
@@ -1313,7 +1313,7 @@ class _ProductFormScreenState extends State<ProductFormScreen>
           );
         }
       } else {
-        final newId = await _apiService.create('product.product', productData);
+        await _apiService.create('product.product', productData);
 
         if (mounted) {
           setState(() {

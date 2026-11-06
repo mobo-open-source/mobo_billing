@@ -380,7 +380,7 @@ class ProductProvider extends ChangeNotifier {
         total += count;
       }
       _totalCount = total;
-    } catch (e) {
+    } catch (_) {
       if (_groupSummary.isEmpty) {
         _groupSummary.clear();
         _totalCount = 0;
@@ -460,7 +460,7 @@ class ProductProvider extends ChangeNotifier {
             .toList();
         notifyListeners();
       }
-    } catch (e) {}
+    } catch (_) {}
   }
 
   Future<List<dynamic>> _buildGroupDomain(String groupKey) async {
@@ -543,7 +543,7 @@ class ProductProvider extends ChangeNotifier {
       _error = 'TIMEOUT: ${e.message}';
       notifyListeners();
       return [];
-    } catch (e) {
+    } catch (_) {
       notifyListeners();
       return [];
     }

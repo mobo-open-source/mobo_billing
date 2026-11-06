@@ -385,9 +385,7 @@ class _CustomersScreenState extends State<CustomersScreen> {
       onTap: () async {
         try {
           final id = customer.id?.toString() ?? '';
-          final name = customer.name;
           if (id.isNotEmpty) {
-            final type = customer.companyType;
             await Provider.of<LastOpenedProvider>(
               context,
               listen: false,
@@ -499,7 +497,7 @@ class _CustomersScreenState extends State<CustomersScreen> {
       try {
         await launchUrl(smsUri, mode: LaunchMode.externalApplication);
         return;
-      } catch (e) {}
+      } catch (_) {}
 
       if (await canLaunchUrl(smsUri)) {
         await launchUrl(smsUri, mode: LaunchMode.externalApplication);
@@ -564,7 +562,7 @@ class _CustomersScreenState extends State<CustomersScreen> {
           mode: LaunchMode.externalApplication,
         );
         return;
-      } catch (e) {}
+      } catch (_) {}
 
       if (await canLaunchUrl(Uri.parse(whatsappUrl))) {
         await launchUrl(

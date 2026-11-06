@@ -128,7 +128,7 @@ class _ReportsDashboardScreenState extends State<ReportsDashboardScreen>
       );
       _cacheReports();
       _isShowingCachedData = false;
-    } on TimeoutException catch (e) {
+    } on TimeoutException {
       if (!_restoreCachedReports()) {
         _error =
             'Request timed out. Please check your connection and try again.';
@@ -217,13 +217,15 @@ class _ReportsDashboardScreenState extends State<ReportsDashboardScreen>
     }
   }
 
-  // `read_group`'s date-granularity groupby syntax (`'invoice_date:day'`) is
-  // handled by whatever internal aggregate-parsing codepath each Odoo
-  // version's `read_group` compatibility wrapper happens to use — on Odoo 20
-  // it mistakes the granularity suffix ('day'/'month') for an aggregate
-  // function name and raises "Invalid aggregate method". Bucketing the raw
-  // rows client-side sidesteps that server-side wrapper entirely, so it
-  // keeps working regardless of how a given server implements groupby.
+  /// Loads the invoice-total trend, bucketing the raw rows client-side.
+  ///
+  /// `read_group`'s date-granularity groupby syntax (`'invoice_date:day'`) is
+  /// handled by whatever internal aggregate-parsing codepath each Odoo
+  /// version's `read_group` compatibility wrapper happens to use — on Odoo 20
+  /// it mistakes the granularity suffix ('day'/'month') for an aggregate
+  /// function name and raises "Invalid aggregate method". Bucketing the raw
+  /// rows client-side sidesteps that server-side wrapper entirely, so it
+  /// keeps working regardless of how a given server implements groupby.
   Future<void> _fetchTrendData() async {
     final domain = [
       ['move_type', '=', 'out_invoice'],

@@ -28,7 +28,7 @@ class CustomSnackbar {
       } else {
         Navigator.of(dialogContext).removeRoute(route);
       }
-    } catch (e) {}
+    } catch (_) {}
   }
 
   static void _showOverlaySnackbar(
@@ -46,7 +46,7 @@ class CustomSnackbar {
       bool isDark = false;
       try {
         isDark = Theme.of(context).brightness == Brightness.dark;
-      } catch (e) {}
+      } catch (_) {}
 
       final colors = _getColorsForType(type, isDark);
 
@@ -153,7 +153,7 @@ class CustomSnackbar {
           );
         },
       );
-    } catch (e) {}
+    } catch (_) {}
   }
 
   static _SnackbarColors _getColorsForType(SnackbarType type, bool isDark) {

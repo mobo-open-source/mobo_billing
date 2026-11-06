@@ -102,8 +102,7 @@ class _PaymentDetailScreenState extends State<PaymentDetailScreen>
           });
         }
       }
-    } catch (e) {
-    } finally {
+    } catch (_) {} finally {
       if (mounted) {
         setState(() {
           // Offline reads come from the cache, so the record still renders —
@@ -120,7 +119,7 @@ class _PaymentDetailScreenState extends State<PaymentDetailScreen>
     try {
       final date = DateTime.parse(dateStr);
       return DateFormat('dd MMM yyyy').format(date);
-    } catch (e) {
+    } catch (_) {
       return dateStr;
     }
   }

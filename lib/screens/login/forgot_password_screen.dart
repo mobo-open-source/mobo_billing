@@ -109,7 +109,7 @@ class _ForgotPasswordScreenState extends State<ForgotPasswordScreen>
         });
         await HapticFeedback.heavyImpact();
       }
-    } catch (e) {
+    } catch (_) {
       if (!mounted) return;
       setState(() {
         _errorMessage = 'An unexpected error occurred. Please try again.';
@@ -366,11 +366,11 @@ class _ForgotPasswordScreenState extends State<ForgotPasswordScreen>
           ),
           const SizedBox(height: 24),
 
-          /// Grows to the message instead of holding a fixed 48px: an
-          /// explanatory error ("reset is not enabled on this server —
-          /// contact your administrator") runs to three lines at 12px, and
-          /// the old fixed height clipped exactly the part that tells the
-          /// user what to do about it.
+          // Grows to the message instead of holding a fixed 48px: an
+          // explanatory error ("reset is not enabled on this server —
+          // contact your administrator") runs to three lines at 12px, and
+          // the old fixed height clipped exactly the part that tells the
+          // user what to do about it.
           AnimatedSize(
             duration: const Duration(milliseconds: 300),
             curve: Curves.easeInOut,

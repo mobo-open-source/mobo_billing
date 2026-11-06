@@ -54,7 +54,6 @@ class _MainAppScreenState extends State<MainAppScreen> {
       Provider.of<ProfileProvider>(context, listen: false).loadProfile();
       Provider.of<CompanyProvider>(context, listen: false).initialize();
 
-      // Check for rating prompt after a short delay
       Future.delayed(const Duration(seconds: 3), () {
         if (mounted) {
           ReviewService().trackAppOpen();

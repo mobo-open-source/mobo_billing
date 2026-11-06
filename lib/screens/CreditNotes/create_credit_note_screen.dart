@@ -267,7 +267,7 @@ class _CreateCreditNoteScreenState extends State<CreateCreditNoteScreen>
             isOffline: _isOffline,
           ) ??
           [];
-    } catch (e) {}
+    } catch (_) {}
   }
 
   Future<void> _loadUoMs() async {
@@ -285,7 +285,7 @@ class _CreateCreditNoteScreenState extends State<CreateCreditNoteScreen>
             isOffline: _isOffline,
           ) ??
           [];
-    } catch (e) {}
+    } catch (_) {}
   }
 
   Future<void> _loadShippingAddresses(int partnerId) async {
@@ -304,7 +304,7 @@ class _CreateCreditNoteScreenState extends State<CreateCreditNoteScreen>
         _selectedShippingAddressId = null;
       }
       setState(() {});
-    } catch (e) {}
+    } catch (_) {}
   }
 
   void _showError(String message) {
@@ -1597,7 +1597,7 @@ class _CreateCreditNoteScreenState extends State<CreateCreditNoteScreen>
                 res[0]['name'] != false) {
               creditNoteName = res[0]['name'].toString();
             }
-          } catch (e) {}
+          } catch (_) {}
 
           if (dialogContext != null && Navigator.of(dialogContext!).canPop()) {
             Navigator.of(dialogContext!).pop();

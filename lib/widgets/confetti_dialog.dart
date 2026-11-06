@@ -111,7 +111,7 @@ class _UniversalConfettiDialogState extends State<UniversalConfettiDialog> {
         if (mounted) {
           try {
             _confettiController.play();
-          } catch (e) {}
+          } catch (_) {}
         }
       });
     });

@@ -88,13 +88,12 @@ class _ProfileDetailsScreenState extends State<ProfileDetailsScreen> {
         final data = decoded;
         setState(() {
           _userData = data;
-          final img = data['image_1920'];
 
           _isLoading = false;
         });
         _updateControllers();
       }
-    } catch (e) {}
+    } catch (_) {}
   }
 
   void _startConnectivityListener() {
@@ -411,7 +410,7 @@ class _ProfileDetailsScreenState extends State<ProfileDetailsScreen> {
         },
       });
       return result is List ? result.cast<Map<String, dynamic>>() : [];
-    } catch (e) {
+    } catch (_) {
       rethrow;
     }
   }
@@ -437,7 +436,7 @@ class _ProfileDetailsScreenState extends State<ProfileDetailsScreen> {
         },
       });
       return result is List ? result.cast<Map<String, dynamic>>() : [];
-    } catch (e) {
+    } catch (_) {
       rethrow;
     }
   }
@@ -547,7 +546,7 @@ class _ProfileDetailsScreenState extends State<ProfileDetailsScreen> {
             final dateKey = _getEffectiveCacheKey(_cacheKeyUserWriteDateBase);
             await prefs.setString(dateKey, writeDate.toString());
           }
-        } catch (e) {}
+        } catch (_) {}
       } else {
         if (mounted) {
           setState(() {
@@ -745,7 +744,7 @@ class _ProfileDetailsScreenState extends State<ProfileDetailsScreen> {
         );
         await settingsProvider.fetchUserProfile();
       }
-    } catch (e) {
+    } catch (_) {
       rethrow;
     }
   }
@@ -1108,7 +1107,6 @@ class _ProfileDetailsScreenState extends State<ProfileDetailsScreen> {
               : null)
         : null;
 
-    // Reset loading state and tracking for fresh dialog open
     _isLoadingStates = false;
     _lastFetchedCountryId = null;
     _states = [];
@@ -1506,7 +1504,7 @@ class _ProfileDetailsScreenState extends State<ProfileDetailsScreen> {
     try {
       await _writeProfileValues(addressData);
       await _fetchUserProfile();
-    } catch (e) {
+    } catch (_) {
       rethrow;
     }
   }
@@ -1553,7 +1551,7 @@ class _ProfileDetailsScreenState extends State<ProfileDetailsScreen> {
           });
         }
       }
-    } catch (e) {}
+    } catch (_) {}
   }
 
   Future<void> _showRelatedCompanyPicker() async {
@@ -1592,7 +1590,7 @@ class _ProfileDetailsScreenState extends State<ProfileDetailsScreen> {
           },
         });
         companies = (res as List).cast<Map<String, dynamic>>();
-      } catch (e) {
+      } catch (_) {
         companies = [];
       } finally {
         loading = false;
@@ -1868,7 +1866,7 @@ class _ProfileDetailsScreenState extends State<ProfileDetailsScreen> {
             if (text.trimLeft().startsWith('<svg')) return true;
           } catch (_) {}
         }
-      } catch (e) {
+      } catch (_) {
         return false;
       }
 

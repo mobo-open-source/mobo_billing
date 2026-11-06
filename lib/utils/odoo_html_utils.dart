@@ -3,6 +3,7 @@
 /// Odoo stores these as sanitized HTML: plain text written over RPC comes
 /// back wrapped as `<p>…</p>`, and notes typed in the web client carry
 /// `<p>`, `<br>` and entities. The app edits them as plain text.
+library;
 
 final RegExp _tagPattern = RegExp(r'<\s*/?\s*[a-zA-Z][^>]*>');
 

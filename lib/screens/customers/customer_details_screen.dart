@@ -141,8 +141,7 @@ class _CustomerDetailsScreenState extends State<CustomerDetailsScreen> {
         _loadCustomerStats(),
         _refreshCustomerData(),
       ]);
-    } catch (e) {
-    } finally {
+    } catch (_) {} finally {
       if (mounted) {
         setState(() {
           _isLoadingData = false;
@@ -166,7 +165,7 @@ class _CustomerDetailsScreenState extends State<CustomerDetailsScreen> {
           _populateForm();
         });
       }
-    } catch (e) {}
+    } catch (_) {}
   }
 
   Future<void> _refreshData() async {
@@ -201,7 +200,7 @@ class _CustomerDetailsScreenState extends State<CustomerDetailsScreen> {
               if (langRecord.isNotEmpty) {
                 _selectedLanguageId = langRecord['id'] as int?;
               }
-            } catch (e) {}
+            } catch (_) {}
           }
 
           _isLoadingDropdowns = false;
@@ -233,7 +232,7 @@ class _CustomerDetailsScreenState extends State<CustomerDetailsScreen> {
           _isLoadingStates = false;
         });
       }
-    } catch (e) {
+    } catch (_) {
       if (mounted) {
         setState(() {
           _isLoadingStates = false;
@@ -266,7 +265,7 @@ class _CustomerDetailsScreenState extends State<CustomerDetailsScreen> {
           _isLoadingStats = false;
         });
       }
-    } catch (e) {
+    } catch (_) {
       if (mounted) {
         setState(() {
           _isLoadingStats = false;
@@ -370,7 +369,7 @@ class _CustomerDetailsScreenState extends State<CustomerDetailsScreen> {
                 FullImageScreen(imageBytes: bytes, title: _getName()),
           ),
         );
-      } catch (e) {}
+      } catch (_) {}
     }
   }
 
@@ -1798,7 +1797,7 @@ class _CustomerDetailsScreenState extends State<CustomerDetailsScreen> {
             }
           }
         }
-      } catch (e) {
+      } catch (_) {
         if (mounted) {
           CustomSnackbar.showInfo(context, 'Please call $phoneNumber manually');
         }
@@ -2020,7 +2019,7 @@ class _CustomerDetailsScreenState extends State<CustomerDetailsScreen> {
             }
           }
         }
-      } catch (e) {
+      } catch (_) {
         if (mounted) {
           CustomSnackbar.showInfo(
             context,
@@ -2043,14 +2042,14 @@ class _CustomerDetailsScreenState extends State<CustomerDetailsScreen> {
           await launchUrl(geoUri, mode: LaunchMode.externalApplication);
           return;
         }
-      } catch (e) {}
+      } catch (_) {}
 
       try {
         if (await canLaunchUrl(webUri)) {
           await launchUrl(webUri, mode: LaunchMode.externalApplication);
           return;
         }
-      } catch (e) {}
+      } catch (_) {}
     }
 
     String address = '';
@@ -3070,7 +3069,7 @@ class _CustomerDetailsScreenState extends State<CustomerDetailsScreen> {
     try {
       final date = DateTime.parse(dateStr);
       return '${date.day}/${date.month}/${date.year}';
-    } catch (e) {
+    } catch (_) {
       return dateStr;
     }
   }
@@ -4004,7 +4003,7 @@ class _CustomerDetailsScreenState extends State<CustomerDetailsScreen> {
                     'partner_longitude': location.longitude,
                   });
               return success;
-            } catch (e) {
+            } catch (_) {
               return false;
             }
           },

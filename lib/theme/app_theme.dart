@@ -6,7 +6,6 @@ import 'package:google_fonts/google_fonts.dart';
 /// Anything colour-, shadow- or radius-shaped belongs here, in [StatusColors],
 /// [AppShadows] or [AppRadius] — never as a raw `Colors.*` literal in a widget.
 class AppTheme {
-  // --- Brand -------------------------------------------------------------
   static const Color primaryColor = Color(0xFFC03355);
   static const Color secondary = Color(0xFFFFFFFF);
 
@@ -38,7 +37,6 @@ class AppTheme {
   static const Color vivaMagentaDark = Color(0xFFC03355);
   static const Color vivaMagentaAccent = Color(0xFFC03355);
 
-  // --- Surfaces ----------------------------------------------------------
   static const Color white = Color(0xFFFFFFFF);
 
   /// Scaffold background (light theme).
@@ -55,7 +53,6 @@ class AppTheme {
   /// Card/sheet/dialog surface (dark theme).
   static const Color darkSurface = Color(0xFF1E1E1E);
 
-  // --- Text & hairlines --------------------------------------------------
   static const Color dark = Color(0xFF101010);
   static const Color textPrimary = dark;
   static const Color textSecondary = Color(0xFF666666);
@@ -92,7 +89,6 @@ class AppTheme {
   static Color secondaryLabelColor(bool isDark) =>
       isDark ? Colors.grey[400]! : Colors.grey[600]!;
 
-  // --- Semantic ----------------------------------------------------------
   static const Color success = StatusColors.green;
   static const Color warning = StatusColors.orange;
   static const Color error = StatusColors.red;
@@ -602,7 +598,6 @@ class StatusColors {
   /// unknown/default fallback
   static const Color grey = Color(0xFF6B7280);
 
-  // --- Tinted icon/background pairs (§16) --------------------------------
   static const Color infoIcon = Color(0xFF60A5FA);
   static const Color successIcon = Color(0xFF4ADE80);
   static const Color warningIcon = Color(0xFFFBBF24);

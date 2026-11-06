@@ -108,15 +108,16 @@ class SessionService extends ChangeNotifier {
           );
           if (client == null) {
             _currentSession = null;
-          } else {}
-        } on TimeoutException catch (e) {
+          }
+        } on TimeoutException {
+          // A timed-out validation leaves the stored session as it is.
         } catch (e) {
-          if (_isServerUnreachableError(e) || _isHtmlResponseError(e)) {
-          } else if (_isAuthenticationError(e)) {
+          if (!(_isServerUnreachableError(e) || _isHtmlResponseError(e)) &&
+              _isAuthenticationError(e)) {
             _currentSession = null;
-          } else {}
+          }
         }
-      } else {}
+      }
     } catch (e) {
       _currentSession = null;
       if (_isServerUnreachableError(e)) {
@@ -204,7 +205,7 @@ class SessionService extends ChangeNotifier {
         final List<dynamic> decoded = json.decode(accountsJson);
         _storedAccounts = decoded.cast<Map<String, dynamic>>();
       }
-    } catch (e) {
+    } catch (_) {
       _storedAccounts = [];
     }
     notifyListeners();
@@ -314,7 +315,7 @@ class SessionService extends ChangeNotifier {
     try {
       final prefs = await SharedPreferences.getInstance();
       await prefs.setString(_accountsKey, json.encode(_storedAccounts));
-    } catch (e) {}
+    } catch (_) {}
   }
 
   /// Removes a stored account and its associated password from persistent storage.
@@ -420,7 +421,7 @@ class SessionService extends ChangeNotifier {
             sessionId: newSession.sessionId,
           );
         }
-      } catch (e) {}
+      } catch (_) {}
 
       await refreshAllData();
 
@@ -433,7 +434,7 @@ class SessionService extends ChangeNotifier {
       );
 
       return true;
-    } catch (e) {
+    } catch (_) {
       return false;
     }
   }
@@ -457,8 +458,7 @@ class SessionService extends ChangeNotifier {
       await _saveStoredAccounts();
 
       _currentSession = null;
-    } catch (e) {
-    } finally {
+    } catch (_) {} finally {
       _isLoading = false;
       notifyListeners();
     }
@@ -533,8 +533,7 @@ class SessionService extends ChangeNotifier {
           listen: false,
         ).initialize().catchError((e) {}),
       ]);
-    } catch (e) {
-    } finally {
+    } catch (_) {} finally {
       _isRefreshing = false;
       notifyListeners();
     }
@@ -556,65 +555,65 @@ class SessionService extends ChangeNotifier {
     try {
       try {
         await Provider.of<AuthProvider>(context, listen: false).clearData();
-      } catch (e) {}
+      } catch (_) {}
 
       if (isLogout) {
         try {
           Provider.of<NavigationProvider>(context, listen: false).reset();
-        } catch (e) {}
+        } catch (_) {}
       }
 
       try {
         await Provider.of<InvoiceProvider>(context, listen: false).clearData();
-      } catch (e) {}
+      } catch (_) {}
 
       try {
         await Provider.of<CustomerProvider>(context, listen: false).clearData();
-      } catch (e) {}
+      } catch (_) {}
 
       try {
         await Provider.of<ProductProvider>(context, listen: false).clearData();
-      } catch (e) {}
+      } catch (_) {}
 
       try {
         await Provider.of<CreditNoteProvider>(
           context,
           listen: false,
         ).clearData();
-      } catch (e) {}
+      } catch (_) {}
 
       try {
         await Provider.of<PaymentProvider>(context, listen: false).clearData();
-      } catch (e) {}
+      } catch (_) {}
 
       try {
         await Provider.of<LastOpenedProvider>(
           context,
           listen: false,
         ).clearData();
-      } catch (e) {}
+      } catch (_) {}
 
       try {
         await Provider.of<ProfileProvider>(context, listen: false).clearData();
-      } catch (e) {}
+      } catch (_) {}
 
       try {
         await Provider.of<OdooSettingsProvider>(
           context,
           listen: false,
         ).clearData();
-      } catch (e) {}
+      } catch (_) {}
 
       try {
         await Provider.of<CurrencyProvider>(context, listen: false).clearData();
-      } catch (e) {}
+      } catch (_) {}
 
       try {
         await Provider.of<CompanyProvider>(context, listen: false).clearData();
-      } catch (e) {}
+      } catch (_) {}
 
       await _clearSharedPreferencesCache(isLogout: isLogout);
-    } catch (e, stackTrace) {}
+    } catch (_) {}
   }
 
   Future<void> _clearSharedPreferencesCache({bool isLogout = false}) async {
@@ -683,6 +682,6 @@ class SessionService extends ChangeNotifier {
       for (final key in keysToClear) {
         await prefs.remove(key);
       }
-    } catch (e) {}
+    } catch (_) {}
   }
 }

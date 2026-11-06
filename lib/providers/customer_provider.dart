@@ -265,8 +265,6 @@ class CustomerProvider extends ChangeNotifier {
       domain.add(['is_company', '=', false]);
     }
 
-    if (_showCreditBreachesOnly) {}
-
     if (_startDate != null || _endDate != null) {
       if (_startDate != null) {
         final startStr = _startDate!.toIso8601String().split('T')[0];
@@ -368,7 +366,7 @@ class CustomerProvider extends ChangeNotifier {
         total += count;
       }
       _totalCount = total;
-    } catch (e) {
+    } catch (_) {
       if (_groupSummary.isEmpty) {
         _groupSummary.clear();
         _totalCount = 0;
@@ -461,7 +459,7 @@ class CustomerProvider extends ChangeNotifier {
             .toList();
         notifyListeners();
       }
-    } catch (e) {}
+    } catch (_) {}
   }
 
   List<dynamic> _buildGroupDomain(String groupKey, String groupByField) {
@@ -568,7 +566,7 @@ class CustomerProvider extends ChangeNotifier {
       _error = 'TIMEOUT: ${e.message}';
       notifyListeners();
       return null;
-    } catch (e) {
+    } catch (_) {
       return null;
     }
   }
@@ -633,7 +631,7 @@ class CustomerProvider extends ChangeNotifier {
       _error = 'TIMEOUT: ${e.message}';
 
       rethrow;
-    } catch (e) {
+    } catch (_) {
       rethrow;
     } finally {
       _isLoading = false;
@@ -663,7 +661,7 @@ class CustomerProvider extends ChangeNotifier {
         }
       }
       return success;
-    } catch (e) {
+    } catch (_) {
       rethrow;
     } finally {
       _isLoading = false;
@@ -806,7 +804,7 @@ class CustomerProvider extends ChangeNotifier {
         'currencies': results[2] as List<dynamic>,
         'languages': results[3] as List<dynamic>,
       };
-    } catch (e) {
+    } catch (_) {
       rethrow;
     }
   }
@@ -815,7 +813,7 @@ class CustomerProvider extends ChangeNotifier {
   Future<List<Map<String, dynamic>>> fetchStates(int countryId) async {
     try {
       return await _apiService.getStatesByCountry(countryId);
-    } catch (e) {
+    } catch (_) {
       rethrow;
     }
   }
@@ -833,7 +831,7 @@ class CustomerProvider extends ChangeNotifier {
             onTimeout: () =>
                 throw TimeoutException('Archiving customer timed out'),
           );
-    } catch (e) {
+    } catch (_) {
       rethrow;
     }
   }
@@ -854,7 +852,7 @@ class CustomerProvider extends ChangeNotifier {
         notifyListeners();
       }
       return result;
-    } catch (e) {
+    } catch (_) {
       rethrow;
     }
   }
@@ -879,7 +877,7 @@ class CustomerProvider extends ChangeNotifier {
                 throw TimeoutException('Geolocalizing customer timed out'),
           );
       return result == true;
-    } catch (e) {
+    } catch (_) {
       rethrow;
     }
   }

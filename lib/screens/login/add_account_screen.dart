@@ -173,7 +173,7 @@ class _AddAccountScreenState extends State<AddAccountScreen> {
       }
 
       return true;
-    } catch (e) {
+    } catch (_) {
       return false;
     }
   }
@@ -545,7 +545,7 @@ class _AddAccountScreenState extends State<AddAccountScreen> {
                 }
                 return;
               }
-            } catch (e) {}
+            } catch (_) {}
           }
 
           setState(() {

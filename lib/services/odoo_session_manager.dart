@@ -86,7 +86,7 @@ class OdooSessionManager {
 
       _cachedSession = saved;
       return saved;
-    } catch (e) {
+    } catch (_) {
       return null;
     }
   }
@@ -124,7 +124,7 @@ class OdooSessionManager {
       _onSessionUpdated?.call(sessionModel);
 
       return true;
-    } catch (e) {
+    } catch (_) {
       rethrow;
     }
   }
@@ -257,7 +257,7 @@ class OdooSessionManager {
       await prefs.setBool('isLoggedIn', true);
 
       return true;
-    } catch (e) {
+    } catch (_) {
       return false;
     }
   }
@@ -518,7 +518,7 @@ class OdooSessionManager {
 
                     try {
                       (client as dynamic).sessionId = odooSession;
-                    } catch (clientEx) {}
+                    } catch (_) {}
                   } else {
                     throw Exception('No session_id found in auth response');
                   }
@@ -526,7 +526,7 @@ class OdooSessionManager {
                   throw Exception('Authentication returned null result');
                 }
               }
-            } catch (manualEx) {
+            } catch (_) {
               rethrow;
             }
           }
@@ -555,7 +555,7 @@ class OdooSessionManager {
             allowedCompanyIds = selectedCompanyId != null
                 ? [selectedCompanyId]
                 : [];
-          } catch (e) {}
+          } catch (_) {}
         }
 
         final sessionData = OdooSessionModel(
@@ -640,7 +640,7 @@ class OdooSessionManager {
       }
 
       return {};
-    } catch (e) {
+    } catch (_) {
       return {};
     }
   }
@@ -688,7 +688,7 @@ class OdooSessionManager {
 
           return true;
         }
-      } catch (e) {}
+      } catch (_) {}
 
       try {
         final newSession = await authenticate(
@@ -724,7 +724,7 @@ class OdooSessionManager {
         }
         rethrow;
       }
-    } catch (e) {
+    } catch (_) {
       return false;
     }
   }
@@ -782,7 +782,7 @@ class OdooSessionManager {
       _lastAuthTime = DateTime.now();
 
       return client;
-    } catch (e) {
+    } catch (_) {
       final client = OdooClient(session.serverUrl, httpClient: ioClient);
       _client = client;
       return client;
@@ -793,7 +793,7 @@ class OdooSessionManager {
   static Future<OdooClient?> getClient() async {
     try {
       return await getClientEnsured();
-    } catch (e) {
+    } catch (_) {
       return null;
     }
   }
@@ -1134,8 +1134,6 @@ class OdooSessionManager {
           final response = await client
               .get(uri, headers: requestHeaders)
               .timeout(timeout ?? const Duration(seconds: 30));
-
-          if (response.statusCode == 404) {}
 
           return response;
         } finally {

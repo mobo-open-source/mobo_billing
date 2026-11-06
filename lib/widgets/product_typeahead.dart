@@ -136,7 +136,7 @@ class ProductTypeAhead extends StatelessWidget {
                     ),
                   )
                   .toList();
-            } catch (e) {
+            } catch (_) {
               return [];
             }
           },
@@ -246,7 +246,7 @@ class ProductTypeAhead extends StatelessWidget {
             ),
           ),
         );
-      } catch (e) {}
+      } catch (_) {}
     }
 
     return Container(
