@@ -24,6 +24,7 @@ import '../providers/company_provider.dart';
 import '../services/review_service.dart';
 import '../widgets/lazy_load_indexed_stack.dart';
 import '../widgets/app_side_rail.dart';
+import '../widgets/app_update_alert.dart';
 
 class MainAppScreen extends StatefulWidget {
   const MainAppScreen({Key? key}) : super(key: key);
@@ -133,48 +134,52 @@ class _MainAppScreenState extends State<MainAppScreen> {
     final isLandscape =
         MediaQuery.orientationOf(context) == Orientation.landscape;
 
-    return PopScope(
-      canPop: currentIndex == 0,
-      onPopInvokedWithResult: (didPop, result) {
-        if (didPop) return;
-        if (currentIndex != NavigationProvider.dashboardTab) {
-          nav.selectTab(NavigationProvider.dashboardTab);
-        }
-      },
-      child: Material(
-        color: Theme.of(context).scaffoldBackgroundColor,
-        child: Row(
-          children: [
-            if (isLandscape) ...[
-              AppSideRail(
-                tabs: _tabs,
-                selectedIndex: currentIndex,
-                onSelected: (i) => _onTabTapped(context, i),
-              ),
-              VerticalDivider(
-                width: 1,
-                thickness: 1,
-                color: isDark ? Colors.grey[800] : AppTheme.divider,
-              ),
-            ],
-            // Keyed, and wrapped the same way in both orientations, so
-            // rotating the device keeps the open tabs (their data and scroll
-            // position) instead of rebuilding them as the rail comes and goes.
-            Expanded(
-              key: const ValueKey('main-content'),
-              child: MediaQuery.removePadding(
-                context: context,
-                // The rail already keeps clear of a left-hand notch.
-                removeLeft: isLandscape,
-                child: _buildScaffold(
-                  context,
-                  isDark,
-                  currentIndex,
-                  isLandscape,
+    // The update check sits on this screen: it is reached only after sign-in
+    // and the app lock, so the dialog never covers either.
+    return AppUpdateAlert(
+      child: PopScope(
+        canPop: currentIndex == 0,
+        onPopInvokedWithResult: (didPop, result) {
+          if (didPop) return;
+          if (currentIndex != NavigationProvider.dashboardTab) {
+            nav.selectTab(NavigationProvider.dashboardTab);
+          }
+        },
+        child: Material(
+          color: Theme.of(context).scaffoldBackgroundColor,
+          child: Row(
+            children: [
+              if (isLandscape) ...[
+                AppSideRail(
+                  tabs: _tabs,
+                  selectedIndex: currentIndex,
+                  onSelected: (i) => _onTabTapped(context, i),
+                ),
+                VerticalDivider(
+                  width: 1,
+                  thickness: 1,
+                  color: isDark ? Colors.grey[800] : AppTheme.divider,
+                ),
+              ],
+              // Keyed, and wrapped the same way in both orientations, so
+              // rotating the device keeps the open tabs (their data and scroll
+              // position) instead of rebuilding them as the rail comes and goes.
+              Expanded(
+                key: const ValueKey('main-content'),
+                child: MediaQuery.removePadding(
+                  context: context,
+                  // The rail already keeps clear of a left-hand notch.
+                  removeLeft: isLandscape,
+                  child: _buildScaffold(
+                    context,
+                    isDark,
+                    currentIndex,
+                    isLandscape,
+                  ),
                 ),
               ),
-            ),
-          ],
+            ],
+          ),
         ),
       ),
     );

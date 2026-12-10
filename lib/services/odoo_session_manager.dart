@@ -7,6 +7,7 @@ import 'package:shared_preferences/shared_preferences.dart';
 import 'package:http/http.dart' as http;
 import '../models/odoo_session.dart';
 import '../utils/odoo_binary_utils.dart';
+import 'odoo_server_database.dart';
 import 'self_signed.dart';
 export '../models/odoo_session.dart';
 
@@ -255,6 +256,7 @@ class OdooSessionManager {
 
       final prefs = await SharedPreferences.getInstance();
       await prefs.setBool('isLoggedIn', true);
+      await OdooServerDatabase.rememberDatabase(normalizedUrl, database);
 
       return true;
     } catch (_) {
@@ -573,6 +575,7 @@ class OdooSessionManager {
         );
 
         _client = client;
+        await OdooServerDatabase.rememberDatabase(normalizedUrl, database);
 
         return sessionData;
       } catch (e) {

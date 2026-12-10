@@ -8,6 +8,7 @@ import 'package:shared_preferences/shared_preferences.dart';
 import 'package:mobo_billing/services/session_service.dart';
 import 'package:mobo_billing/services/odoo_session_manager.dart';
 import 'package:mobo_billing/services/odoo_api_service.dart';
+import 'package:mobo_billing/services/odoo_server_database.dart';
 import 'package:mobo_billing/screens/login/login_layout.dart'
     show
         LoginLayout,
@@ -54,6 +55,16 @@ class _AddAccountScreenState extends State<AddAccountScreen> {
 
   String _selectedProtocol = 'https://';
   String? _selectedDatabase;
+
+  /// The server hides its database list (`list_db = False`) but picks its own
+  /// database (`db_name` / `dbfilter`): there is nothing to choose, and
+  /// [_addAccount] learns the name.
+  bool _serverPicksDatabase = false;
+
+  /// The server hides its database list and the database is settled without
+  /// the user: its own ([_serverPicksDatabase], or a detected name) or the
+  /// one last signed into on it. The database field stays hidden then.
+  bool _databaseSettled = false;
   List<String> _databases = [];
   List<String> _urlHistory = [];
   Timer? _debounceTimer;
@@ -224,6 +235,8 @@ class _AddAccountScreenState extends State<AddAccountScreen> {
       setState(() {
         _databases.clear();
         _selectedDatabase = null;
+        _serverPicksDatabase = false;
+        _databaseSettled = false;
         _errorMessage = null;
         _isLoadingDatabases = false;
       });
@@ -234,6 +247,8 @@ class _AddAccountScreenState extends State<AddAccountScreen> {
       setState(() {
         _databases.clear();
         _selectedDatabase = null;
+        _serverPicksDatabase = false;
+        _databaseSettled = false;
         _errorMessage = 'Please enter a valid server URL';
         _isLoadingDatabases = false;
       });
@@ -246,6 +261,8 @@ class _AddAccountScreenState extends State<AddAccountScreen> {
       _isLoadingDatabases = true;
       _errorMessage = null;
       _databases.clear();
+      _serverPicksDatabase = false;
+      _databaseSettled = false;
     });
 
     try {
@@ -287,12 +304,19 @@ class _AddAccountScreenState extends State<AddAccountScreen> {
       if (mounted && _databases.isEmpty) {
         final defaultDb = await OdooApiService.getDefaultDatabase(baseUrl);
         if (!mounted) return;
+        if ((defaultDb == null || defaultDb.isEmpty) &&
+            (await _useServerPickedDatabase(baseUrl) ||
+                await _useRememberedDatabase(baseUrl))) {
+          return;
+        }
+        if (!mounted) return;
         setState(() {
           if (defaultDb != null && defaultDb.isNotEmpty) {
             _databases = [defaultDb];
             _selectedDatabase = defaultDb;
             _errorMessage = null;
-            _dbInfoMessage = 'Detected default database: ' + defaultDb;
+            _databaseSettled = true;
+            _dbInfoMessage = null;
           } else {
             _selectedDatabase = null;
             _errorMessage =
@@ -308,6 +332,12 @@ class _AddAccountScreenState extends State<AddAccountScreen> {
         final baseUrl = _normalizeUrl(trimmedUrl);
         final defaultDb = await OdooApiService.getDefaultDatabase(baseUrl);
         if (!mounted) return;
+        if ((defaultDb == null || defaultDb.isEmpty) &&
+            (await _useServerPickedDatabase(baseUrl) ||
+                await _useRememberedDatabase(baseUrl))) {
+          return;
+        }
+        if (!mounted) return;
         setState(() {
           _isLoadingDatabases = false;
           _databases.clear();
@@ -315,11 +345,12 @@ class _AddAccountScreenState extends State<AddAccountScreen> {
             _databases = [defaultDb];
             _selectedDatabase = defaultDb;
             _errorMessage = null;
-            _dbInfoMessage = 'Detected default database: ' + defaultDb;
+            _databaseSettled = true;
+            _dbInfoMessage = null;
           } else {
             _selectedDatabase = null;
             _errorMessage =
-                'Database list is disabled on this server and default database could not be detected.';
+                'The database manager has been disabled by the administrator';
             _dbInfoMessage = null;
           }
         });
@@ -354,7 +385,8 @@ class _AddAccountScreenState extends State<AddAccountScreen> {
             _databases = [defaultDb];
             _selectedDatabase = defaultDb;
             _errorMessage = null;
-            _dbInfoMessage = 'Detected default database: ' + defaultDb;
+            _databaseSettled = true;
+            _dbInfoMessage = null;
           });
         } else {
           setState(() {
@@ -367,6 +399,50 @@ class _AddAccountScreenState extends State<AddAccountScreen> {
         }
       }
     }
+  }
+
+  /// Whether [baseUrl] picks its own database although it hides the list.
+  /// If so, the database field is hidden, unless the address has changed
+  /// meanwhile: the check for the new one decides then.
+  Future<bool> _useServerPickedDatabase(String baseUrl) async {
+    // Checked over the same strict TLS the sign-in itself uses, so this mode
+    // is only offered where that sign-in can go through.
+    if (!await OdooServerDatabase.serverPicksDatabase(baseUrl)) return false;
+    if (!mounted || _normalizeUrl(_urlController.text.trim()) != baseUrl) {
+      return true;
+    }
+    setState(() {
+      _isLoadingDatabases = false;
+      _databases.clear();
+      _selectedDatabase = null;
+      _serverPicksDatabase = true;
+      _databaseSettled = true;
+      _errorMessage = null;
+      _dbInfoMessage = null;
+    });
+    return true;
+  }
+
+  /// Settles on the database last signed into on [baseUrl]'s server, as a
+  /// browser falls back to the one in its session cookie. Only for a server
+  /// that hides its list and picks no database itself. Returns whether there
+  /// was one; a changed address is left to the check for the new one.
+  Future<bool> _useRememberedDatabase(String baseUrl) async {
+    final remembered = await OdooServerDatabase.rememberedDatabase(baseUrl);
+    if (remembered == null) return false;
+    if (!mounted || _normalizeUrl(_urlController.text.trim()) != baseUrl) {
+      return true;
+    }
+    setState(() {
+      _isLoadingDatabases = false;
+      _databases = [remembered];
+      _selectedDatabase = remembered;
+      _serverPicksDatabase = false;
+      _databaseSettled = true;
+      _errorMessage = null;
+      _dbInfoMessage = null;
+    });
+    return true;
   }
 
   String _getFullUrl() {
@@ -382,8 +458,8 @@ class _AddAccountScreenState extends State<AddAccountScreen> {
 
   Future<void> _addAccount() async {
     final fullUrl = _getFullUrl();
-    final finalDb = _selectedDatabase ?? '';
-    if (fullUrl.isEmpty || finalDb.isEmpty) {
+    var finalDb = _selectedDatabase ?? '';
+    if (fullUrl.isEmpty || (finalDb.isEmpty && !_serverPicksDatabase)) {
       setState(() {
         _errorMessage = 'Please configure server and database first.';
         _isLoading = false;
@@ -397,6 +473,14 @@ class _AddAccountScreenState extends State<AddAccountScreen> {
     });
 
     try {
+      if (finalDb.isEmpty) {
+        finalDb = await OdooServerDatabase.resolveDatabase(
+          serverUrl: fullUrl,
+          login: _emailController.text.trim(),
+          password: _passwordController.text,
+        );
+      }
+
       final newSession = await OdooSessionManager.authenticate(
         serverUrl: fullUrl,
         database: finalDb,
@@ -477,7 +561,8 @@ class _AddAccountScreenState extends State<AddAccountScreen> {
       });
     } catch (e) {
       final errorStr = e.toString().toLowerCase();
-      if (errorStr.contains('null') ||
+      if (e is ServerDatabaseTwoFactorRequired ||
+          errorStr.contains('null') ||
           errorStr.contains('two factor') ||
           errorStr.contains('2fa')) {
         if (mounted) {
@@ -556,7 +641,9 @@ class _AddAccountScreenState extends State<AddAccountScreen> {
       }
 
       setState(() {
-        _errorMessage = _parseLoginError(e.toString());
+        _errorMessage = e is ServerDatabaseSignInException
+            ? e.message
+            : _parseLoginError(e.toString());
         _isLoading = false;
       });
     }
@@ -699,7 +786,8 @@ class _AddAccountScreenState extends State<AddAccountScreen> {
                 },
               ),
               const SizedBox(height: 16),
-              if (_databases.isNotEmpty || _isLoadingDatabases) ...[
+              if (!_databaseSettled &&
+                  (_databases.isNotEmpty || _isLoadingDatabases)) ...[
                 LoginDropdownField(
                   hint: _isLoadingDatabases ? 'Loading...' : 'Database',
                   value: _selectedDatabase,
@@ -748,12 +836,14 @@ class _AddAccountScreenState extends State<AddAccountScreen> {
                 text: 'Next',
                 isLoading: _isLoadingDatabases,
                 isEnabled:
-                    (!_isLoadingDatabases) && (_selectedDatabase != null),
+                    (!_isLoadingDatabases) &&
+                    (_selectedDatabase != null || _serverPicksDatabase),
                 onPressed: () {
                   setState(() {
                     _shouldValidate = true;
                   });
-                  final canProceed = _selectedDatabase != null;
+                  final canProceed =
+                      _selectedDatabase != null || _serverPicksDatabase;
                   if (canProceed) {
                     setState(() {
                       _currentStep = AddAccountStep.credentials;
