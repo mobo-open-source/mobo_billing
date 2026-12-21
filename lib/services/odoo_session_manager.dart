@@ -7,20 +7,39 @@ import 'package:shared_preferences/shared_preferences.dart';
 import 'package:http/http.dart' as http;
 import '../models/odoo_session.dart';
 import '../utils/odoo_binary_utils.dart';
+import 'device_user_agent.dart';
 import 'odoo_server_database.dart';
+import 'odoo_user_agent_client.dart';
 import 'self_signed.dart';
 export '../models/odoo_session.dart';
 
+/// The server no longer accepts the active session: it was logged out in
+/// Odoo (Preferences → Devices), the password changed, or `db_name` moved the
+/// server to another database.
+class SessionEndedException implements Exception {
+  /// What the user is told.
+  static const String userMessage =
+      'Your session has expired. Please sign in again.';
+
+  @override
+  String toString() => userMessage;
+}
+
 /// Manages Odoo user sessions, including authentication, persistence, and RPC client state.
+///
+/// A session the server has ended is never recovered by signing in again
+/// with the saved password: the app signs out instead ([onSessionEnded]).
 class OdooSessionManager {
   static OdooClient? _client;
+
+  /// The desktop browser user agent of the hidden two-factor WebView
+  /// (`TotpPage`) only. HTTP requests to Odoo send [DeviceUserAgent.value].
   static const String USER_AGENT =
       "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/130.0.0.0 Safari/537.36";
 
   static OdooSessionModel? _cachedSession;
 
   static OdooSessionModel? get cachedSession => _cachedSession;
-  static Completer<bool>? _refreshCompleter;
   static DateTime? _lastAuthTime;
 
   static const int _maxRetries = 3;
@@ -29,15 +48,31 @@ class OdooSessionManager {
 
   static Function(OdooSessionModel)? _onSessionUpdated;
   static Function()? _onSessionCleared;
+  static Function(OdooSessionModel)? _onSessionRotated;
 
   /// Sets callback functions for session update and clear events.
+  ///
+  /// [onSessionRotated] gets the active session under the id Odoo rotated it
+  /// to: the same account, so nothing has to reload.
   static void setSessionCallbacks({
     Function(OdooSessionModel)? onSessionUpdated,
     Function()? onSessionCleared,
+    Function(OdooSessionModel)? onSessionRotated,
   }) {
     _onSessionUpdated = onSessionUpdated;
     _onSessionCleared = onSessionCleared;
+    _onSessionRotated = onSessionRotated;
   }
+
+  /// Called once the server has ended the active session, to sign the user
+  /// out and show the login screen. Registered by the app at start-up.
+  static Future<void> Function()? onSessionEnded;
+
+  /// Shared in-flight check, so concurrent failures ask the server once.
+  static Future<bool>? _check;
+
+  /// Shared in-flight sign-out, so concurrent failures sign out once.
+  static Future<void>? _ending;
 
   /// Sets the internal [OdooClient] manually (primarily for testing).
   @visibleForTesting
@@ -52,6 +87,8 @@ class OdooSessionManager {
     _cachedSession = null;
     _client = null;
     _lastAuthTime = null;
+    _check = null;
+    _ending = null;
   }
 
   static bool _isRetryableError(Object e) {
@@ -131,6 +168,9 @@ class OdooSessionManager {
   }
 
   /// Initializes a session using an existing Odoo session ID.
+  ///
+  /// False when the server does not accept [sessionId]; throws when the
+  /// server cannot be reached.
   static Future<bool> loginWithSessionId({
     required String serverUrl,
     required String database,
@@ -259,9 +299,95 @@ class OdooSessionManager {
       await OdooServerDatabase.rememberDatabase(normalizedUrl, database);
 
       return true;
-    } catch (_) {
+    } catch (e) {
+      // Unreachable says nothing about the session: the caller reports it
+      // rather than asking for a new sign-in.
+      if (_isUnreachable(e)) rethrow;
       return false;
     }
+  }
+
+  /// Signs in on the database [serverUrl] picks for itself (`list_db = False`
+  /// with `db_name` or a single-database `dbfilter`) and returns the session
+  /// Odoo's login form opened, built as [authenticate] builds one and, like
+  /// it, not made current. Signing in again by name would leave a second
+  /// session in Odoo's Devices list.
+  ///
+  /// Null when the server does not report the signed-in user. Throws as
+  /// [OdooServerDatabase.signInOnServerDatabase] does.
+  static Future<OdooSessionModel?> signInOnServerDatabase({
+    required String serverUrl,
+    required String username,
+    required String password,
+  }) async {
+    String normalizedUrl = serverUrl.trim();
+    if (!normalizedUrl.startsWith('http://') &&
+        !normalizedUrl.startsWith('https://')) {
+      normalizedUrl = 'https://$normalizedUrl';
+    }
+    if (normalizedUrl.endsWith('/')) {
+      normalizedUrl = normalizedUrl.substring(0, normalizedUrl.length - 1);
+    }
+    if (normalizedUrl.endsWith('/odoo')) {
+      normalizedUrl = normalizedUrl.substring(0, normalizedUrl.length - 5);
+    }
+
+    final signedIn = await withOdooUserAgentClient(
+      (client) => OdooServerDatabase.signInOnServerDatabase(
+        serverUrl: normalizedUrl,
+        login: username,
+        password: password,
+        client: client,
+      ),
+    );
+    final info = await getSessionInfo(normalizedUrl, signedIn.sessionId);
+    final userId = info['uid'];
+    if (userId is! int) return null;
+
+    int? selectedCompanyId;
+    try {
+      final userData = await callKwWithSession(
+        url: normalizedUrl,
+        sessionId: signedIn.sessionId,
+        payload: {
+          "jsonrpc": "2.0",
+          "method": "call",
+          "params": {
+            "model": "res.users",
+            "method": "read",
+            "args": [
+              [userId],
+              ["company_id"],
+            ],
+            "kwargs": {},
+          },
+          "id": 1,
+        },
+      );
+      selectedCompanyId = _parseCompany(userData[0]['company_id'])?['id'];
+    } catch (_) {}
+    final sessionCompany = info['company_id'];
+    if (selectedCompanyId == null &&
+        sessionCompany is int &&
+        sessionCompany > 0) {
+      selectedCompanyId = sessionCompany;
+    }
+
+    await OdooServerDatabase.rememberDatabase(normalizedUrl, signedIn.database);
+
+    return OdooSessionModel(
+      sessionId: signedIn.sessionId,
+      userLogin: username,
+      password: password,
+      serverUrl: normalizedUrl,
+      database: signedIn.database,
+      userId: userId,
+      userName: info['name']?.toString() ?? username,
+      expiresAt: DateTime.now().add(const Duration(hours: 24)),
+      selectedCompanyId: selectedCompanyId,
+      allowedCompanyIds: selectedCompanyId != null ? [selectedCompanyId] : [],
+      serverVersion: info['server_version']?.toString(),
+    );
   }
 
   /// Whether [userId] is in base.group_system. `res.users.has_group` is an
@@ -312,7 +438,7 @@ class OdooSessionManager {
       headers: {
         'Content-Type': 'application/json',
         'X-Requested-With': 'XMLHttpRequest',
-        'User-Agent': USER_AGENT,
+        'User-Agent': DeviceUserAgent.value,
         'Origin': url,
         'Cookie': 'session_id=$sessionId',
       },
@@ -383,7 +509,7 @@ class OdooSessionManager {
       headers: {
         'Content-Type': 'application/json',
         'X-Requested-With': 'XMLHttpRequest',
-        'User-Agent': USER_AGENT,
+        'User-Agent': DeviceUserAgent.value,
         'Origin': url,
         'Cookie': 'session_id=$sessionId',
       },
@@ -447,7 +573,7 @@ class OdooSessionManager {
       normalizedUrl = normalizedUrl.substring(0, normalizedUrl.length - 5);
     }
 
-    final client = OdooClient(normalizedUrl);
+    final client = OdooClient(normalizedUrl, httpClient: OdooUserAgentClient());
 
     for (int attempt = 1; attempt <= _maxRetries; attempt++) {
       try {
@@ -462,7 +588,10 @@ class OdooSessionManager {
               final uri = Uri.parse('$normalizedUrl/web/session/authenticate');
               final response = await http.post(
                 uri,
-                headers: {'Content-Type': 'application/json'},
+                headers: {
+                  'Content-Type': 'application/json',
+                  'User-Agent': DeviceUserAgent.value,
+                },
                 body: jsonEncode({
                   'jsonrpc': '2.0',
                   'method': 'call',
@@ -648,89 +777,35 @@ class OdooSessionManager {
     }
   }
 
-  /// Refreshes the current session, re-authenticating if necessary.
+  /// Checks the current session with the server and rebuilds the client.
   ///
-  /// Concurrent callers await the same in-flight refresh's actual result
-  /// (via [_refreshCompleter]) instead of guessing from a stale flag after a
-  /// fixed delay, which could previously report success/failure that didn't
-  /// match what the real refresh ultimately did.
+  /// Never signs in again with the saved password: a session the server has
+  /// ended (Odoo's Preferences → Devices → Log out, a password change,
+  /// `db_name` moving to another database) signs the user out instead
+  /// ([onSessionEnded]). False when the session is gone or the server cannot
+  /// be reached.
   static Future<bool> refreshSession() async {
-    if (_refreshCompleter != null) {
-      return _refreshCompleter!.future;
-    }
-
-    final completer = Completer<bool>();
-    _refreshCompleter = completer;
+    final session = await getCurrentSession();
+    if (session == null) return false;
     try {
-      final result = await _performSessionRefresh();
-      completer.complete(result);
-      return result;
-    } finally {
-      _refreshCompleter = null;
-    }
-  }
-
-  static Future<bool> _performSessionRefresh() async {
-    try {
-      final session = await getCurrentSession();
-
-      if (session == null) {
-        throw StateError('No Odoo session available. Please login.');
-      }
-
-      try {
-        final info = await getSessionInfo(session.serverUrl, session.sessionId);
-        if (info['uid'] != null && info['uid'] is int) {
-          _lastAuthTime = DateTime.now();
-
-          final client = OdooClient(session.serverUrl, httpClient: ioClient);
-          try {
-            (client as dynamic).sessionId = session.odooSession;
-          } catch (_) {}
-          _client = client;
-
-          return true;
-        }
-      } catch (_) {}
-
-      try {
-        final newSession = await authenticate(
-          serverUrl: session.serverUrl,
-          database: session.database,
-          username: session.userLogin,
-          password: session.password,
-          autoLoadCompanies: true,
-        );
-
-        if (newSession == null) {
-          throw Exception('Authentication returned null');
-        }
-
-        OdooSessionModel updatedSession = newSession;
-        if (session.selectedCompanyId != null &&
-            newSession.allowedCompanyIds.contains(session.selectedCompanyId)) {
-          updatedSession = newSession.copyWith(
-            selectedCompanyId: session.selectedCompanyId,
-          );
-        }
-
-        _cachedSession = updatedSession;
-        _lastAuthTime = DateTime.now();
-        await updatedSession.saveToPrefs();
-        _onSessionUpdated?.call(updatedSession);
-
-        return true;
-      } catch (e) {
-        final msg = e.toString().toLowerCase();
-        if (msg.contains('two factor') || msg.contains('2fa')) {
-          return false;
-        }
-        rethrow;
+      if (!await _checkSessionOnce(session)) {
+        await _endSession(session);
+        return false;
       }
     } catch (_) {
       return false;
     }
+    _client = _clientFor(session);
+    _lastAuthTime = DateTime.now();
+    return true;
   }
+
+  /// An [OdooClient] carrying [session]'s cookie.
+  static OdooClient _clientFor(OdooSessionModel session) => OdooClient(
+    session.serverUrl,
+    sessionId: session.odooSession,
+    httpClient: ioClient,
+  );
 
   /// Returns an [OdooClient], ensuring the session is refreshed if expired.
   static Future<OdooClient> getClientEnsured() async {
@@ -756,40 +831,13 @@ class OdooSessionManager {
       return _client!;
     }
 
-    try {
-      final client = OdooClient(session.serverUrl, httpClient: ioClient);
-
-      bool boundWithCookie = false;
-      try {
-        (client as dynamic).sessionId = session.odooSession;
-        boundWithCookie = true;
-      } catch (_) {}
-
-      if (!boundWithCookie) {
-        for (int attempt = 1; attempt <= _maxRetries; attempt++) {
-          try {
-            await client.authenticate(
-              session.database,
-              session.userLogin,
-              session.password,
-            );
-            break;
-          } catch (e) {
-            if (attempt >= _maxRetries || !_isRetryableError(e)) rethrow;
-            await Future.delayed(_baseDelay * attempt);
-          }
-        }
-      }
-
-      _client = client;
-      _lastAuthTime = DateTime.now();
-
-      return client;
-    } catch (_) {
-      final client = OdooClient(session.serverUrl, httpClient: ioClient);
-      _client = client;
-      return client;
-    }
+    // Bound to the saved session's cookie. `odoo_rpc` has no setter for it,
+    // so it goes in through the constructor; a password sign-in here would
+    // open a new session in Odoo every few minutes.
+    final client = _clientFor(session);
+    _client = client;
+    _lastAuthTime = DateTime.now();
+    return client;
   }
 
   /// Returns an [OdooClient] or `null` if the session is invalid.
@@ -825,231 +873,226 @@ class OdooSessionManager {
     final newPayload = Map<String, dynamic>.from(payload);
     newPayload['kwargs'] = kwargs;
 
-    Future<http.Response> _post() async {
-      final current = await getCurrentSession();
-      final effective = current ?? session;
-      return ioClient
-          .post(
-            Uri.parse('${effective.serverUrl}/web/dataset/call_kw'),
-            headers: {
-              'Content-Type': 'application/json',
-              'Accept': 'application/json',
-              'X-Requested-With': 'XMLHttpRequest',
-              'User-Agent': USER_AGENT,
-              'Origin': effective.serverUrl,
-              'Referer': '${effective.serverUrl}/web',
-              'Cookie': 'session_id=${effective.sessionId}',
-              'X-Openerp-Session-Id': effective.sessionId,
-            },
-            body: jsonEncode({
-              'jsonrpc': '2.0',
-              'method': 'call',
-              'params': newPayload,
-              'id': DateTime.now().millisecondsSinceEpoch,
-            }),
-          )
-          .timeout(const Duration(seconds: 30));
-    }
-
-    http.Response response = await _post();
-    if (response.statusCode != 200) {
-      throw Exception('RPC HTTP ${response.statusCode}: ${response.body}');
-    }
-    final data = jsonDecode(response.body);
-    if (data['error'] != null) {
-      final message = data['error']['message']?.toString() ?? 'RPC Error';
-      final lower = message.toLowerCase();
-      if (lower.contains('session expired')) {
-        try {
-          await getSessionInfo(session.serverUrl, session.sessionId);
-          response = await _post();
-          if (response.statusCode != 200) {
-            throw Exception(
-              'RPC HTTP ${response.statusCode}: ${response.body}',
-            );
-          }
-          final retryData = jsonDecode(response.body);
-          if (retryData['error'] != null) {
-            throw Exception(
-              retryData['error']['message']?.toString() ?? 'RPC Error',
-            );
-          }
-          return normalizeOdooBinaries(retryData['result']);
-        } catch (_) {
-          try {
-            final refreshed = await refreshSession();
-            if (refreshed) {
-              response = await _post();
-              if (response.statusCode != 200) {
-                throw Exception(
-                  'RPC HTTP ${response.statusCode}: ${response.body}',
-                );
-              }
-              final retryData = jsonDecode(response.body);
-              if (retryData['error'] != null) {
-                throw Exception(
-                  retryData['error']['message']?.toString() ?? 'RPC Error',
-                );
-              }
-              return normalizeOdooBinaries(retryData['result']);
-            }
-          } catch (_) {}
-        }
-      }
-      String detailedMessage = message;
-      if (data['error']['data'] != null &&
-          data['error']['data']['message'] != null) {
-        detailedMessage = '${data['error']['data']['message']}';
-      }
-      throw Exception(detailedMessage);
-    }
-    return normalizeOdooBinaries(data['result']);
+    return _callKw(newPayload, detailedErrors: true);
   }
 
   /// Executes a keyword-based RPC call without adding company context.
-  static Future<dynamic> callKwWithoutCompany(
+  static Future<dynamic> callKwWithoutCompany(Map<String, dynamic> payload) =>
+      _callKw(payload);
+
+  /// Executes a keyword-based RPC call without company context.
+  static Future<dynamic> safeCallKwWithoutCompany(
     Map<String, dynamic> payload,
-  ) async {
+  ) => _callKw(payload);
+
+  /// Runs `call_kw` with the active session.
+  ///
+  /// A reply that looks like a dead session is settled by asking the server
+  /// ([_sessionStillValid]) rather than by signing in again with the saved
+  /// password. A session the user or the server ended has to stay ended, as
+  /// it does in the browser:
+  /// - the session is gone: the app signs out and opens login
+  ///   ([onSessionEnded]), and the call throws [SessionEndedException];
+  /// - the server cannot be reached: that error is thrown, and the user stays
+  ///   signed in;
+  /// - the session holds: the call is retried once, and a second failure is
+  ///   an ordinary error.
+  static Future<dynamic> _callKw(
+    Map<String, dynamic> params, {
+    bool detailedErrors = false,
+  }) async {
     final session = await getCurrentSession();
     if (session == null) {
       throw StateError('No Odoo session available. Please login.');
     }
+    try {
+      return await _sendCallKw(session, params, detailedErrors);
+    } on _DeadSessionReply catch (e) {
+      if (session.sessionId.isEmpty) throw e.error;
+    }
+    if (!await _checkSessionOnce(session)) {
+      await _endSession(session);
+      throw SessionEndedException();
+    }
+    try {
+      return await _sendCallKw(
+        await getCurrentSession() ?? session,
+        params,
+        detailedErrors,
+      );
+    } on _DeadSessionReply catch (e) {
+      throw e.error;
+    }
+  }
 
-    Future<http.Response> _post() async {
-      final current = await getCurrentSession();
-      final effective = current ?? session;
-      return ioClient
+  /// One `call_kw` request under [session]'s cookie. Throws
+  /// [_DeadSessionReply] for an answer a dead session gets: Odoo's
+  /// session-expired fault, an HTML page where JSON was due (its login page,
+  /// or a 404 once `db_name` has moved the server to another database), or a
+  /// 401/403.
+  static Future<dynamic> _sendCallKw(
+    OdooSessionModel session,
+    Map<String, dynamic> params,
+    bool detailedErrors,
+  ) async {
+    final response = await ioClient
+        .post(
+          Uri.parse('${session.serverUrl}/web/dataset/call_kw'),
+          headers: {
+            'Content-Type': 'application/json',
+            'Accept': 'application/json',
+            'X-Requested-With': 'XMLHttpRequest',
+            'User-Agent': DeviceUserAgent.value,
+            'Origin': session.serverUrl,
+            'Referer': '${session.serverUrl}/web',
+            'Cookie': 'session_id=${session.sessionId}',
+            'X-Openerp-Session-Id': session.sessionId,
+          },
+          body: jsonEncode({
+            'jsonrpc': '2.0',
+            'method': 'call',
+            'params': params,
+            'id': DateTime.now().millisecondsSinceEpoch,
+          }),
+        )
+        .timeout(const Duration(seconds: 30));
+
+    if (response.statusCode != 200) {
+      final error = Exception(
+        'RPC HTTP ${response.statusCode}: ${response.body}',
+      );
+      if (const {401, 403, 404}.contains(response.statusCode)) {
+        throw _DeadSessionReply(error);
+      }
+      throw error;
+    }
+    final dynamic data;
+    try {
+      data = jsonDecode(response.body);
+    } on FormatException catch (e) {
+      throw _DeadSessionReply(e);
+    }
+    final error = data['error'];
+    if (error != null) {
+      final message = error['message']?.toString() ?? 'RPC Error';
+      var shown = message;
+      if (detailedErrors &&
+          error['data'] != null &&
+          error['data']['message'] != null) {
+        shown = '${error['data']['message']}';
+      }
+      if (error['code'] == 100 ||
+          message.toLowerCase().contains('session expired')) {
+        throw _DeadSessionReply(Exception(shown));
+      }
+      await _adoptRotatedSessionId(session, response);
+      throw Exception(shown);
+    }
+    await _adoptRotatedSessionId(session, response);
+    return normalizeOdooBinaries(data['result']);
+  }
+
+  /// Asks the server whether the active session still holds, and signs out
+  /// if it does not.
+  ///
+  /// For moments with no call to fail, such as the app coming back to the
+  /// foreground after the user logged the device out in Odoo. An unreachable
+  /// server, or no one signed in, changes nothing.
+  static Future<void> verifySession() async {
+    try {
+      final session = await getCurrentSession();
+      if (session == null || session.sessionId.isEmpty) return;
+      if (!await _checkSessionOnce(session)) await _endSession(session);
+    } catch (_) {
+      // Unreachable is not ended; the next call will tell.
+    }
+  }
+
+  static Future<bool> _checkSessionOnce(OdooSessionModel session) =>
+      _check ??= _sessionStillValid(session).whenComplete(() => _check = null);
+
+  /// Asks Odoo who [session]'s id belongs to.
+  ///
+  /// Throws when the server cannot be reached; any answer that is not the
+  /// signed-in user's live session means the session is gone.
+  static Future<bool> _sessionStillValid(OdooSessionModel session) async {
+    try {
+      final info = await getSessionInfo(session.serverUrl, session.sessionId);
+      final uid = info['uid'];
+      return uid is int && uid > 0 && uid == session.userId;
+    } catch (e) {
+      if (_isUnreachable(e)) rethrow;
+      return false;
+    }
+  }
+
+  static bool _isUnreachable(Object e) =>
+      e is IOException || e is TimeoutException || e is http.ClientException;
+
+  /// Signs out of [session], once however many calls found it ended.
+  static Future<void> _endSession(OdooSessionModel session) =>
+      _ending ??= Future(() async {
+        // A late failure, after the sign-out or from an account already
+        // switched away from, ends nothing.
+        final current = await getCurrentSession();
+        if (current == null || current.sessionId != session.sessionId) return;
+        await onSessionEnded?.call();
+      }).whenComplete(() => _ending = null);
+
+  /// Stores the id Odoo rotated [session] to, as [response]'s cookie names it.
+  ///
+  /// Odoo 19 and 20 rotate the id every three hours and delete the old one
+  /// two minutes later, so the next launch and the logout have to use the new
+  /// one. Kept only while [session] is still the active one.
+  static Future<void> _adoptRotatedSessionId(
+    OdooSessionModel session,
+    http.Response response,
+  ) async {
+    final cookie = response.headers['set-cookie'];
+    if (cookie == null) return;
+    final id = RegExp(r'session_id=([^;,\s]+)').firstMatch(cookie)?.group(1);
+    if (id == null || id == session.sessionId) return;
+    final current = _cachedSession;
+    if (current == null ||
+        current.sessionId != session.sessionId ||
+        current.serverUrl != session.serverUrl ||
+        current.database != session.database) {
+      return;
+    }
+    final rotated = current.copyWith(sessionId: id);
+    _cachedSession = rotated;
+    final prefs = await SharedPreferences.getInstance();
+    await prefs.setString('sessionId', id);
+    _onSessionRotated?.call(rotated);
+  }
+
+  /// Ends [sessionId] on the server at [url]. Best effort: the local sign-out
+  /// is what signs the user out, so this never throws.
+  static Future<void> endServerSession({
+    required String url,
+    required String sessionId,
+  }) async {
+    if (url.isEmpty || sessionId.isEmpty) return;
+    try {
+      await ioClient
           .post(
-            Uri.parse('${effective.serverUrl}/web/dataset/call_kw'),
+            Uri.parse('$url/web/session/destroy'),
             headers: {
               'Content-Type': 'application/json',
-              'Accept': 'application/json',
               'X-Requested-With': 'XMLHttpRequest',
-              'User-Agent': USER_AGENT,
-              'Origin': effective.serverUrl,
-              'Referer': '${effective.serverUrl}/web',
-              'Cookie': 'session_id=${effective.sessionId}',
-              'X-Openerp-Session-Id': effective.sessionId,
+              'User-Agent': DeviceUserAgent.value,
+              'Origin': url,
+              'Cookie': 'session_id=$sessionId',
             },
             body: jsonEncode({
               'jsonrpc': '2.0',
               'method': 'call',
-              'params': payload,
-              'id': DateTime.now().millisecondsSinceEpoch,
+              'params': {},
+              'id': 1,
             }),
           )
-          .timeout(const Duration(seconds: 30));
-    }
-
-    http.Response response = await _post();
-    if (response.statusCode != 200) {
-      throw Exception('RPC HTTP ${response.statusCode}: ${response.body}');
-    }
-    final data = jsonDecode(response.body);
-    if (data['error'] != null) {
-      final message = data['error']['message']?.toString() ?? 'RPC Error';
-
-      if (message.toLowerCase().contains('session expired')) {
-        try {
-          final refreshed = await refreshSession();
-          if (refreshed) {
-            response = await _post();
-            final retryData = jsonDecode(response.body);
-            if (retryData['error'] == null) {
-              return normalizeOdooBinaries(retryData['result']);
-            }
-          }
-        } catch (_) {}
-      }
-
-      throw Exception(message);
-    }
-    return normalizeOdooBinaries(data['result']);
-  }
-
-  /// Executes a keyword-based RPC call without company context, with built-in retry logic.
-  static Future<dynamic> safeCallKwWithoutCompany(
-    Map<String, dynamic> payload,
-  ) {
-    return getCurrentSession().then((session) async {
-      if (session == null) {
-        throw StateError('No Odoo session available. Please login.');
-      }
-      Future<http.Response> _post() async {
-        final current = await getCurrentSession();
-        final effective = current ?? session;
-        return ioClient
-            .post(
-              Uri.parse('${effective.serverUrl}/web/dataset/call_kw'),
-              headers: {
-                'Content-Type': 'application/json',
-                'Accept': 'application/json',
-                'X-Requested-With': 'XMLHttpRequest',
-                'User-Agent': USER_AGENT,
-                'Origin': effective.serverUrl,
-                'Referer': '${effective.serverUrl}/web',
-                'Cookie': 'session_id=${effective.sessionId}',
-                'X-Openerp-Session-Id': effective.sessionId,
-              },
-              body: jsonEncode({
-                'jsonrpc': '2.0',
-                'method': 'call',
-                'params': payload,
-                'id': DateTime.now().millisecondsSinceEpoch,
-              }),
-            )
-            .timeout(const Duration(seconds: 30));
-      }
-
-      http.Response response = await _post();
-      if (response.statusCode != 200) {
-        throw Exception('RPC HTTP ${response.statusCode}: ${response.body}');
-      }
-      final data = jsonDecode(response.body);
-      if (data['error'] != null) {
-        final message = data['error']['message']?.toString() ?? 'RPC Error';
-        final lower = message.toLowerCase();
-        if (lower.contains('session expired')) {
-          try {
-            await getSessionInfo(session.serverUrl, session.sessionId);
-            response = await _post();
-            if (response.statusCode != 200) {
-              throw Exception(
-                'RPC HTTP ${response.statusCode}: ${response.body}',
-              );
-            }
-            final retryData = jsonDecode(response.body);
-            if (retryData['error'] != null) {
-              throw Exception(
-                retryData['error']['message']?.toString() ?? 'RPC Error',
-              );
-            }
-            return normalizeOdooBinaries(retryData['result']);
-          } catch (_) {
-            try {
-              final refreshed = await refreshSession();
-              if (refreshed) {
-                response = await _post();
-                if (response.statusCode != 200) {
-                  throw Exception(
-                    'RPC HTTP ${response.statusCode}: ${response.body}',
-                  );
-                }
-                final retryData = jsonDecode(response.body);
-                if (retryData['error'] != null) {
-                  throw Exception(
-                    retryData['error']['message']?.toString() ?? 'RPC Error',
-                  );
-                }
-                return normalizeOdooBinaries(retryData['result']);
-              }
-            } catch (_) {}
-          }
-        }
-        throw Exception(message);
-      }
-      return normalizeOdooBinaries(data['result']);
-    });
+          .timeout(const Duration(seconds: 10));
+    } catch (_) {}
   }
 
   /// Updates the selected company and allowed company list in the current session.
@@ -1132,7 +1175,7 @@ class OdooSessionManager {
 
     for (int attempt = 1; attempt <= maxRetries; attempt++) {
       try {
-        final client = http.Client();
+        final client = OdooUserAgentClient();
         try {
           final response = await client
               .get(uri, headers: requestHeaders)
@@ -1156,4 +1199,12 @@ class OdooSessionManager {
   }
 
   static OdooClient? get client => _client;
+}
+
+/// A `call_kw` answer that looks like a dead session; [error] is what the call
+/// throws if the session turns out to hold.
+class _DeadSessionReply implements Exception {
+  _DeadSessionReply(this.error);
+
+  final Object error;
 }

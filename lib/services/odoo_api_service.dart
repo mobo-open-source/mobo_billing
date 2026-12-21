@@ -3,7 +3,9 @@ import 'package:flutter/foundation.dart';
 import 'package:http/http.dart' as http;
 import 'package:odoo_rpc/odoo_rpc.dart';
 import 'package:shared_preferences/shared_preferences.dart';
+import 'device_user_agent.dart';
 import 'odoo_session_manager.dart';
+import 'odoo_user_agent_client.dart';
 
 /// Service for interacting with the Odoo JSON-RPC API.
 class OdooApiService {
@@ -39,7 +41,7 @@ class OdooApiService {
     if (cleanUrl.endsWith('/')) {
       cleanUrl = cleanUrl.substring(0, cleanUrl.length - 1);
     }
-    final client = OdooClient(cleanUrl);
+    final client = OdooClient(cleanUrl, httpClient: OdooUserAgentClient());
 
     List<String> dbs = [];
 
@@ -93,8 +95,7 @@ class OdooApiService {
       final response = await http.get(
         uri,
         headers: {
-          'User-Agent':
-              'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/120.0.0.0 Safari/537.36',
+          'User-Agent': DeviceUserAgent.value,
           'Accept':
               'text/html,application/xhtml+xml,application/xml;q=0.9,image/avif,image/webp,*/*;q=0.8',
         },
@@ -689,7 +690,10 @@ class OdooApiService {
       }
 
       try {
-        final rpcClient = OdooClient(cleanUrl);
+        final rpcClient = OdooClient(
+          cleanUrl,
+          httpClient: OdooUserAgentClient(),
+        );
 
         final info = await rpcClient.callRPC(
           '/web/session/get_session_info',
@@ -992,11 +996,16 @@ class OdooApiService {
       );
 
       return count > 0;
+    } on SessionEndedException {
+      // Not a missing module: the app is already signing out.
+      rethrow;
     } catch (_) {
       try {
         await call('account.move', 'search_count', [[]], {'limit': 1});
 
         return true;
+      } on SessionEndedException {
+        rethrow;
       } catch (_) {
         return false;
       }
@@ -2347,8 +2356,9 @@ class OdooApiService {
     return null;
   }
 
-  static const String _userAgent =
-      "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/130.0.0.0 Safari/537.36";
+  /// The `User-Agent` of the requests below, so Odoo's Devices list names
+  /// this phone.
+  static String get _userAgent => DeviceUserAgent.value;
 
   static bool _isConditionOn(dynamic item, String field) =>
       item is List &&

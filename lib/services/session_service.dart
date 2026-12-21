@@ -73,6 +73,7 @@ class SessionService extends ChangeNotifier {
         _currentSession = null;
         notifyListeners();
       },
+      onSessionRotated: _rememberRotatedSession,
     );
 
     await checkSession();
@@ -439,6 +440,40 @@ class SessionService extends ChangeNotifier {
     }
   }
 
+  /// Keeps the id Odoo rotated the active session to, here and in its saved
+  /// account, so a later switch back to it resumes a live session.
+  ///
+  /// Saved without notifying: the account has not changed, so nothing has to
+  /// reload.
+  Future<void> _rememberRotatedSession(OdooSessionModel session) async {
+    _currentSession = session;
+    final index = _storedAccounts.indexWhere(
+      (account) => _isAccountOf(account, session),
+    );
+    if (index == -1) return;
+    _storedAccounts[index] = {
+      ..._storedAccounts[index],
+      'sessionId': session.sessionId,
+    };
+    await _saveStoredAccounts();
+  }
+
+  /// Whether the saved [account] is [session]'s, matched as [storeAccount]
+  /// matches them.
+  static bool _isAccountOf(
+    Map<String, dynamic> account,
+    OdooSessionModel session,
+  ) {
+    if (account['userId'] != null && session.userId != null) {
+      return account['userId'].toString() == session.userId.toString() &&
+          account['serverUrl'] == session.serverUrl &&
+          account['database'] == session.database;
+    }
+    return account['serverUrl'] == session.serverUrl &&
+        account['database'] == session.database &&
+        account['userLogin'] == session.userLogin;
+  }
+
   Future<void> _storeCurrentSessionIfNeeded() async {
     if (_currentSession != null) {
       await storeAccount(_currentSession!);
@@ -446,21 +481,70 @@ class SessionService extends ChangeNotifier {
   }
 
   /// Logs out the current user, clears the session, and resets all provider data.
-  Future<void> logout() async {
+  ///
+  /// Every session the device forgets is ended on the server too, the active
+  /// one under the id Odoo last rotated it to: otherwise it stays live in
+  /// Odoo's Devices list with nothing left on the device to use or end it.
+  ///
+  /// [endedByServer] is for a session the server has already ended (Odoo's
+  /// Preferences → Devices → Log out, a password change, `db_name` moving):
+  /// only that account is signed out and forgotten, the other saved accounts
+  /// stay, and nothing is ended on the server.
+  Future<void> logout({bool endedByServer = false}) async {
     _isLoading = true;
     notifyListeners();
+    final active = await OdooSessionManager.getCurrentSession();
+    final kept = endedByServer
+        ? [
+            for (final account in _storedAccounts)
+              if (active == null || !_isAccountOf(account, active)) account,
+          ]
+        : <Map<String, dynamic>>[];
+    final ending = <({String url, String sessionId})>[
+      if (!endedByServer) ...[
+        if (active != null)
+          (url: active.serverUrl, sessionId: active.sessionId),
+        for (final account in _storedAccounts)
+          if (active == null || !_isAccountOf(account, active))
+            (
+              url: (account['serverUrl'] ?? '').toString(),
+              sessionId: (account['sessionId'] ?? '').toString(),
+            ),
+      ],
+    ];
     try {
       await OdooSessionManager.logout();
 
       await clearAllProviderData(isLogout: true);
 
-      _storedAccounts.clear();
+      if (endedByServer && active != null) {
+        final prefs = await SharedPreferences.getInstance();
+        await prefs.remove(
+          _getPasswordKey(active.serverUrl, active.database, active.userLogin),
+        );
+      }
+
+      _storedAccounts
+        ..clear()
+        ..addAll(kept);
       await _saveStoredAccounts();
 
       _currentSession = null;
-    } catch (_) {} finally {
+    } catch (_) {
+    } finally {
       _isLoading = false;
       notifyListeners();
+    }
+
+    // Fired and not awaited: a slow or unreachable server must not hold up
+    // the sign-out itself.
+    for (final session in ending) {
+      unawaited(
+        OdooSessionManager.endServerSession(
+          url: session.url,
+          sessionId: session.sessionId,
+        ),
+      );
     }
   }
 
@@ -533,7 +617,8 @@ class SessionService extends ChangeNotifier {
           listen: false,
         ).initialize().catchError((e) {}),
       ]);
-    } catch (_) {} finally {
+    } catch (_) {
+    } finally {
       _isRefreshing = false;
       notifyListeners();
     }

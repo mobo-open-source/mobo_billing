@@ -4,11 +4,15 @@ import 'package:hugeicons/hugeicons.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 import '../../services/odoo_api_service.dart';
 import '../../services/odoo_server_database.dart';
+import '../../services/odoo_user_agent_client.dart';
 import 'login_layout.dart';
 import 'login_screen.dart';
 
 class ServerSetupScreen extends StatefulWidget {
-  const ServerSetupScreen();
+  const ServerSetupScreen({super.key, this.initialError});
+
+  /// Why the user is here, such as a session the server ended.
+  final String? initialError;
 
   @override
   State<ServerSetupScreen> createState() => _ServerSetupScreenState();
@@ -252,6 +256,12 @@ class _ServerSetupScreenState extends State<ServerSetupScreen> {
   /// one last signed into on it. The database field stays hidden then.
   bool _databaseSettled = false;
   String? _errorMessage;
+
+  /// A message about the account rather than the server address, from
+  /// [ServerSetupScreen.initialError]. Kept apart from [_errorMessage], which
+  /// loading the database list resets at once, and from the Next button. It
+  /// goes when the user edits the server address.
+  String? _notice;
   String? _dbInfoMessage;
   Timer? _debounceTimer;
 
@@ -276,6 +286,7 @@ class _ServerSetupScreenState extends State<ServerSetupScreen> {
       _urlHasError = domain.trim().isEmpty;
       _dbHasError = false;
       _errorMessage = null;
+      _notice = null;
       _shouldValidate = false;
     });
     _debounceTimer?.cancel();
@@ -301,6 +312,7 @@ class _ServerSetupScreenState extends State<ServerSetupScreen> {
   @override
   void initState() {
     super.initState();
+    _notice = widget.initialError;
     _loadSavedCredentials();
   }
 
@@ -625,7 +637,11 @@ class _ServerSetupScreenState extends State<ServerSetupScreen> {
   Future<bool> _useServerPickedDatabase(String baseUrl) async {
     // Checked over the same strict TLS the sign-in itself uses, so this mode
     // is only offered where that sign-in can go through.
-    if (!await OdooServerDatabase.serverPicksDatabase(baseUrl)) return false;
+    final picksDatabase = await withOdooUserAgentClient(
+      (client) =>
+          OdooServerDatabase.serverPicksDatabase(baseUrl, client: client),
+    );
+    if (!picksDatabase) return false;
     if (!mounted || _normalizeUrl(_urlController.text.trim()) != baseUrl) {
       return true;
     }
@@ -761,6 +777,7 @@ class _ServerSetupScreenState extends State<ServerSetupScreen> {
                 setState(() {
                   _shouldValidate = false;
                   _urlHasError = false;
+                  _notice = null;
                 });
 
                 final trimmed = value.trim();
@@ -838,7 +855,7 @@ class _ServerSetupScreenState extends State<ServerSetupScreen> {
 
           const SizedBox(height: 16),
 
-          LoginErrorDisplay(error: _errorMessage),
+          LoginErrorDisplay(error: _errorMessage ?? _notice),
 
           LoginButton(
             text: 'Next',

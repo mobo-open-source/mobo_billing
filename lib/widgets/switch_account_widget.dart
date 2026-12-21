@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
 import 'package:hugeicons/hugeicons.dart';
@@ -231,7 +233,9 @@ class SwitchAccountWidget extends StatelessWidget {
                 value: 'remove',
                 child: Text(
                   'Remove',
-                  style: TextStyle(color: isDark ? Colors.white : Colors.black87),
+                  style: TextStyle(
+                    color: isDark ? Colors.white : Colors.black87,
+                  ),
                 ),
               ),
             ],
@@ -479,9 +483,12 @@ class SwitchAccountWidget extends StatelessWidget {
       }
 
       // The stored session is gone or no longer accepted, so the account has
-      // to sign in again. Without a stored password there is nothing to send,
-      // so hand over to the login screen instead of a doomed RPC call.
-      if (password == null || password.isEmpty) {
+      // to sign in again. A session the server ended is not replaced by a
+      // quiet sign-in with the saved password: the user may have logged it
+      // out in Odoo on purpose. Without a stored password there is nothing to
+      // send either, so both hand over to the login screen. Only an account
+      // saved without a session falls back to its password.
+      if (hasStoredSession || password == null || password.isEmpty) {
         if (context.mounted && Navigator.of(context).canPop()) {
           Navigator.pop(context);
         }
@@ -727,6 +734,14 @@ class SwitchAccountWidget extends StatelessWidget {
 
     if (confirmed == true) {
       await sessionService.removeStoredAccount(account);
+      // Nothing on the device could end its session once it is gone, so it
+      // is ended on the server now rather than left live in Odoo's Devices.
+      unawaited(
+        OdooSessionManager.endServerSession(
+          url: (account['serverUrl'] ?? '').toString(),
+          sessionId: (account['sessionId'] ?? '').toString(),
+        ),
+      );
       if (context.mounted) {
         CustomSnackbar.showSuccess(
           context,

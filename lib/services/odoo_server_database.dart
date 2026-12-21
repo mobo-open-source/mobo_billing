@@ -31,6 +31,21 @@ class ServerDatabaseSignInException implements Exception {
   String toString() => message;
 }
 
+/// A signed-in session on the database a server picks for itself, from
+/// [OdooServerDatabase.signInOnServerDatabase].
+class ServerDatabaseSession {
+  const ServerDatabaseSession({
+    required this.database,
+    required this.sessionId,
+  });
+
+  /// The database the server signed the account into.
+  final String database;
+
+  /// The live session: the app's sign-in, not to be signed in again.
+  final String sessionId;
+}
+
 /// Sign-in on Odoo servers that hide their database list (`list_db = False`).
 ///
 /// Such a server refuses `/web/database/list`, and no other endpoint names a
@@ -40,9 +55,11 @@ class ServerDatabaseSignInException implements Exception {
 /// checks for that.
 ///
 /// The app's own sign-in needs the database's name, which Odoo only gives to a
-/// signed-in session. [resolveDatabase] signs in through that same login page,
-/// reads the name back and signs that session out again, so the usual sign-in
-/// then runs unchanged with a real name.
+/// signed-in session. [signInOnServerDatabase] signs in through that same
+/// login page and keeps the session, along with the name it reads back: it is
+/// the app's sign-in, so the account shows once in Odoo's Devices list.
+/// [resolveDatabase] reads only the name, signing that session out again, but
+/// Odoo still lists the session it ended until its cleanup days later.
 ///
 /// A server that picks no database of its own leaves a browser with the one
 /// in its session cookie, which outlives logout. [rememberedDatabase] is the
@@ -111,6 +128,36 @@ class OdooServerDatabase {
         throw const ServerDatabaseSignInException(_notCompleted);
       }
       return database;
+    } finally {
+      if (client == null) httpClient.close();
+    }
+  }
+
+  /// Signs in with [login] and [password] through Odoo's login form on the
+  /// database [serverUrl] picks, and returns that session with the
+  /// database's name. The app uses the session as its own sign-in, rather
+  /// than signing in again by name, which would leave a second session in
+  /// Odoo's Devices list.
+  ///
+  /// Throws [ServerDatabaseTwoFactorRequired] when the account needs a second
+  /// factor, and [ServerDatabaseSignInException] when Odoo refuses the sign-in
+  /// (with its own message where it gives one). Network failures pass through.
+  static Future<ServerDatabaseSession> signInOnServerDatabase({
+    required String serverUrl,
+    required String login,
+    required String password,
+    http.Client? client,
+  }) async {
+    final httpClient = client ?? http.Client();
+    final base = _base(serverUrl);
+    try {
+      final sessionId = await _signIn(httpClient, base, login, password);
+      final database = await _databaseOf(httpClient, base, sessionId);
+      if (database == null) {
+        await _signOut(httpClient, base, sessionId);
+        throw const ServerDatabaseSignInException(_notCompleted);
+      }
+      return ServerDatabaseSession(database: database, sessionId: sessionId);
     } finally {
       if (client == null) httpClient.close();
     }

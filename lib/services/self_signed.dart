@@ -3,6 +3,7 @@ import 'package:http/io_client.dart';
 import 'package:http/http.dart' as http;
 
 import 'odoo_session_manager.dart';
+import 'odoo_user_agent_client.dart';
 
 /// Maximum time to wait while establishing the TCP connection.
 const Duration _connectionTimeout = Duration(seconds: 30);
@@ -40,7 +41,8 @@ class _TimeoutHttpClient extends http.BaseClient {
 }
 
 /// global HTTP client configured to accept self-signed certificates for development/local Odoo servers.
+/// Sends the device `User-Agent` ([OdooUserAgentClient]).
 http.BaseClient ioClient = _TimeoutHttpClient(
-  IOClient(_getHttpClient()),
+  OdooUserAgentClient(IOClient(_getHttpClient())),
   _requestTimeout,
 );

@@ -9,6 +9,7 @@ import 'package:mobo_billing/services/session_service.dart';
 import 'package:mobo_billing/services/odoo_session_manager.dart';
 import 'package:mobo_billing/services/odoo_api_service.dart';
 import 'package:mobo_billing/services/odoo_server_database.dart';
+import 'package:mobo_billing/services/odoo_user_agent_client.dart';
 import 'package:mobo_billing/screens/login/login_layout.dart'
     show
         LoginLayout,
@@ -407,7 +408,11 @@ class _AddAccountScreenState extends State<AddAccountScreen> {
   Future<bool> _useServerPickedDatabase(String baseUrl) async {
     // Checked over the same strict TLS the sign-in itself uses, so this mode
     // is only offered where that sign-in can go through.
-    if (!await OdooServerDatabase.serverPicksDatabase(baseUrl)) return false;
+    final picksDatabase = await withOdooUserAgentClient(
+      (client) =>
+          OdooServerDatabase.serverPicksDatabase(baseUrl, client: client),
+    );
+    if (!picksDatabase) return false;
     if (!mounted || _normalizeUrl(_urlController.text.trim()) != baseUrl) {
       return true;
     }
@@ -473,20 +478,22 @@ class _AddAccountScreenState extends State<AddAccountScreen> {
     });
 
     try {
+      final OdooSessionModel? newSession;
       if (finalDb.isEmpty) {
-        finalDb = await OdooServerDatabase.resolveDatabase(
+        newSession = await OdooSessionManager.signInOnServerDatabase(
           serverUrl: fullUrl,
-          login: _emailController.text.trim(),
+          username: _emailController.text.trim(),
+          password: _passwordController.text,
+        );
+        if (newSession != null) finalDb = newSession.database;
+      } else {
+        newSession = await OdooSessionManager.authenticate(
+          serverUrl: fullUrl,
+          database: finalDb,
+          username: _emailController.text.trim(),
           password: _passwordController.text,
         );
       }
-
-      final newSession = await OdooSessionManager.authenticate(
-        serverUrl: fullUrl,
-        database: finalDb,
-        username: _emailController.text.trim(),
-        password: _passwordController.text,
-      );
 
       if (newSession == null) {
         setState(() {

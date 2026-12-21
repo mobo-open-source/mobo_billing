@@ -3,7 +3,9 @@ import 'package:shared_preferences/shared_preferences.dart';
 
 import '../models/user_model.dart';
 import '../services/odoo_api_service.dart';
+import '../services/odoo_server_database.dart';
 import '../services/odoo_session_manager.dart';
+import '../services/odoo_user_agent_client.dart';
 import '../services/session_service.dart';
 
 /// Provider for managing user authentication state, login, and logout operations.
@@ -83,6 +85,37 @@ class AuthProvider with ChangeNotifier {
       _setLoading(false);
       return false;
     }
+  }
+
+  /// Signs in on the database [serverUrl] picks for itself (`list_db = False`
+  /// with `db_name` or a single-database `dbfilter`) and keeps the session
+  /// Odoo's login form opened as the app's sign-in, through
+  /// [loginWithSessionId]. Signing in again by name would leave a second
+  /// session in Odoo's Devices list.
+  ///
+  /// Returns the database signed into, or null when the session could not be
+  /// taken up. Throws as [OdooServerDatabase.signInOnServerDatabase] does.
+  Future<String?> loginOnServerDatabase(
+    String serverUrl,
+    String username,
+    String password,
+  ) async {
+    final signedIn = await withOdooUserAgentClient(
+      (client) => OdooServerDatabase.signInOnServerDatabase(
+        serverUrl: serverUrl,
+        login: username,
+        password: password,
+        client: client,
+      ),
+    );
+    final success = await loginWithSessionId(
+      serverUrl: serverUrl,
+      database: signedIn.database,
+      username: username,
+      password: password,
+      sessionId: signedIn.sessionId,
+    );
+    return success ? signedIn.database : null;
   }
 
   /// authenticates the user using a pre-existing session ID.
@@ -220,9 +253,12 @@ class AuthProvider with ChangeNotifier {
   }
 
   /// Logs out the user and clears all session-related data.
-  Future<void> logout() async {
+  ///
+  /// [endedByServer]: the server has already ended the session, see
+  /// [SessionService.logout].
+  Future<void> logout({bool endedByServer = false}) async {
     try {
-      await _sessionService.logout();
+      await _sessionService.logout(endedByServer: endedByServer);
     } catch (_) {
       await _apiService.logout();
       await OdooSessionManager.logout();

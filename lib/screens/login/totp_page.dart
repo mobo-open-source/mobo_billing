@@ -9,6 +9,7 @@ import 'package:provider/provider.dart';
 import '../../providers/auth_provider.dart';
 import '../../services/odoo_server_database.dart';
 import '../../services/odoo_session_manager.dart';
+import '../../services/odoo_user_agent_client.dart';
 import '../../services/session_service.dart';
 import '../main_app_screen.dart';
 import '../../widgets/module_missing_dialog.dart';
@@ -916,9 +917,12 @@ class _TotpPageState extends State<TotpPage> {
           final sessionDb = sessionInfo?['db'];
           database = sessionDb is String && sessionDb.isNotEmpty
               ? sessionDb
-              : await OdooServerDatabase.databaseOfSession(
-                      serverUrl: widget.serverUrl,
-                      sessionId: sessionCookie.value,
+              : await withOdooUserAgentClient(
+                      (client) => OdooServerDatabase.databaseOfSession(
+                        serverUrl: widget.serverUrl,
+                        sessionId: sessionCookie.value,
+                        client: client,
+                      ),
                     ) ??
                     '';
           // Without it the account cannot be saved; reported below like any

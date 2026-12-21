@@ -318,20 +318,23 @@ class _LoginScreenState extends State<LoginScreen> {
       final username = _usernameController.text.trim();
       final password = _passwordController.text.trim();
 
+      final bool success;
       if (database.isEmpty) {
-        database = await OdooServerDatabase.resolveDatabase(
-          serverUrl: serverUrl,
-          login: username,
-          password: password,
+        final signedInDatabase = await authProvider.loginOnServerDatabase(
+          serverUrl,
+          username,
+          password,
+        );
+        if (signedInDatabase != null) database = signedInDatabase;
+        success = signedInDatabase != null;
+      } else {
+        success = await authProvider.login(
+          serverUrl,
+          database,
+          username,
+          password,
         );
       }
-
-      final success = await authProvider.login(
-        serverUrl,
-        database,
-        username,
-        password,
-      );
 
       if (success) {
         final prefs = await SharedPreferences.getInstance();

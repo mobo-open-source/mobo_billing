@@ -2,7 +2,7 @@ name: mobo_billing
 description: "Odoo Billing & Invoicing App - Comprehensive billing solution with Odoo backend integration"
 publish_to: 'none'
 
-version: 1.0.5+19
+version: 1.0.6+20
 
 environment:
   sdk: ^3.8.1
@@ -77,6 +77,7 @@ dependencies:
   barcode_widget: ^2.0.4
   qr_flutter: ^4.1.0
 
+
   # Authentication
   local_auth: ^2.3.0
 
@@ -90,11 +91,14 @@ dependencies:
   flutter_inappwebview: ^6.1.5
   excel: ^4.0.3
   mailer: ^6.0.1
+  # The app version in the User-Agent sent to Odoo (DeviceUserAgent).
+  package_info_plus: ^9.0.1
+  # The phone model in that User-Agent.
+  device_info_plus: ^12.4.0
 
 dev_dependencies:
   flutter_test:
     sdk: flutter
-  package_info_plus: ^9.0.1
   version: ^3.0.2
   flutter_lints: ^6.0.0
   build_runner: ^2.4.7
