@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:flutter/material.dart';
 import 'package:mobo_billing/providers/auth_provider.dart';
 import 'package:mobo_billing/providers/credit_note_provider.dart';
@@ -11,6 +13,8 @@ import 'package:mobo_billing/providers/odoo_settings_provider.dart';
 import 'package:mobo_billing/providers/invoice_export_provider.dart';
 import 'package:mobo_billing/providers/currency_provider.dart';
 import 'package:mobo_billing/services/connectivity_service.dart';
+import 'package:mobo_billing/services/device_user_agent.dart';
+import 'package:mobo_billing/services/odoo_session_manager.dart';
 import 'package:mobo_billing/services/session_service.dart';
 import 'package:mobo_billing/providers/customer_provider.dart';
 import 'package:mobo_billing/providers/product_provider.dart';
@@ -35,13 +39,71 @@ final GlobalKey<ScaffoldMessengerState> scaffoldMessengerKey =
 
 void main() async {
   WidgetsFlutterBinding.ensureInitialized();
+  // Before the first request, so Odoo's Devices list names this phone.
+  await DeviceUserAgent.init();
   await BiometricService.initialize();
 
   runApp(const BillingApp());
 }
 
-class BillingApp extends StatelessWidget {
+class BillingApp extends StatefulWidget {
   const BillingApp({super.key});
+
+  @override
+  State<BillingApp> createState() => _BillingAppState();
+}
+
+class _BillingAppState extends State<BillingApp> with WidgetsBindingObserver {
+  bool _wasBackgrounded = false;
+
+  @override
+  void initState() {
+    super.initState();
+    OdooSessionManager.onSessionEnded = _onSessionEnded;
+    WidgetsBinding.instance.addObserver(this);
+  }
+
+  @override
+  void dispose() {
+    WidgetsBinding.instance.removeObserver(this);
+    OdooSessionManager.onSessionEnded = null;
+    super.dispose();
+  }
+
+  @override
+  void didChangeAppLifecycleState(AppLifecycleState state) {
+    if (state == AppLifecycleState.paused) _wasBackgrounded = true;
+    if (state == AppLifecycleState.resumed && _wasBackgrounded) {
+      _wasBackgrounded = false;
+      // The session may have been ended in Odoo while the app was away
+      // (Preferences → Devices → Log out); land on login now rather than at
+      // the next refresh.
+      unawaited(OdooSessionManager.verifySession());
+    }
+  }
+
+  /// The server ended the session (Odoo's Preferences → Devices → Log out, a
+  /// password change, `db_name` moving to another database): sign out of
+  /// that account and open login with the reason.
+  ///
+  /// The same steps as the Logout button, except the server-side end (the
+  /// server already did it) and the other saved accounts, which stay.
+  Future<void> _onSessionEnded() async {
+    final context = navigatorKey.currentContext;
+    if (context != null && context.mounted) {
+      await context.read<AuthProvider>().logout(endedByServer: true);
+    } else {
+      await SessionService.instance.logout(endedByServer: true);
+    }
+    navigatorKey.currentState?.pushAndRemoveUntil(
+      MaterialPageRoute<void>(
+        builder: (_) => const ServerSetupScreen(
+          initialError: SessionEndedException.userMessage,
+        ),
+      ),
+      (_) => false,
+    );
+  }
 
   @override
   Widget build(BuildContext context) {
@@ -189,7 +251,14 @@ class _SplashScreenState extends State<SplashScreen> {
     if (!mounted) return;
 
     if (isLoggedIn) {
-      final isBillingInstalled = await authProvider.checkRequiredModules();
+      final bool isBillingInstalled;
+      try {
+        isBillingInstalled = await authProvider.checkRequiredModules();
+      } on SessionEndedException {
+        // The server ended the session: the app is already signing out and
+        // on its way to login with the reason.
+        return;
+      }
 
       if (!isBillingInstalled) {
         await authProvider.logout();

@@ -12,13 +12,22 @@ import 'forgot_password_screen.dart';
 import '../../widgets/module_missing_dialog.dart';
 import 'totp_page.dart';
 import '../../services/odoo_api_service.dart';
+import '../../services/odoo_server_database.dart';
 
 class LoginScreen extends StatefulWidget {
   final String? serverUrl;
   final String? database;
 
-  const LoginScreen({Key? key, this.serverUrl, this.database})
-    : super(key: key);
+  /// The server hides its database list (`list_db = False`) but picks its own
+  /// database: [database] is empty and the sign-in learns the name.
+  final bool serverPicksDatabase;
+
+  const LoginScreen({
+    Key? key,
+    this.serverUrl,
+    this.database,
+    this.serverPicksDatabase = false,
+  }) : super(key: key);
 
   @override
   State<LoginScreen> createState() => _LoginScreenState();
@@ -53,7 +62,8 @@ class _LoginScreenState extends State<LoginScreen> {
       _protocol = 'https://';
     }
 
-    if (serverUrl.isEmpty || database.isEmpty) {
+    if (serverUrl.isEmpty ||
+        (database.isEmpty && !widget.serverPicksDatabase)) {
       WidgetsBinding.instance.addPostFrameCallback((_) async {
         if (serverUrl.isNotEmpty && database.isEmpty) {
           final detected = await OdooApiService.getDefaultDatabase(serverUrl);
@@ -288,7 +298,8 @@ class _LoginScreenState extends State<LoginScreen> {
       return;
     }
 
-    if (serverUrl.isEmpty || database.isEmpty) {
+    if (serverUrl.isEmpty ||
+        (database.isEmpty && !widget.serverPicksDatabase)) {
       await HapticFeedback.heavyImpact();
       if (!mounted) return;
       setState(() {
@@ -307,12 +318,23 @@ class _LoginScreenState extends State<LoginScreen> {
       final username = _usernameController.text.trim();
       final password = _passwordController.text.trim();
 
-      final success = await authProvider.login(
-        serverUrl,
-        database,
-        username,
-        password,
-      );
+      final bool success;
+      if (database.isEmpty) {
+        final signedInDatabase = await authProvider.loginOnServerDatabase(
+          serverUrl,
+          username,
+          password,
+        );
+        if (signedInDatabase != null) database = signedInDatabase;
+        success = signedInDatabase != null;
+      } else {
+        success = await authProvider.login(
+          serverUrl,
+          database,
+          username,
+          password,
+        );
+      }
 
       if (success) {
         final prefs = await SharedPreferences.getInstance();
@@ -364,7 +386,8 @@ class _LoginScreenState extends State<LoginScreen> {
       }
     } catch (e) {
       final errorStr = e.toString().toLowerCase();
-      if (errorStr.contains('null') ||
+      if (e is ServerDatabaseTwoFactorRequired ||
+          errorStr.contains('null') ||
           errorStr.contains('two factor') ||
           errorStr.contains('2fa')) {
         if (mounted) {
@@ -390,7 +413,9 @@ class _LoginScreenState extends State<LoginScreen> {
       await HapticFeedback.heavyImpact();
       if (!mounted) return;
       setState(() {
-        _errorMessage = _parseLoginError(e.toString());
+        _errorMessage = e is ServerDatabaseSignInException
+            ? e.message
+            : _parseLoginError(e.toString());
         _isLoading = false;
       });
     }

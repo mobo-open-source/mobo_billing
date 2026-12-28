@@ -7,7 +7,9 @@ import 'package:hugeicons/hugeicons.dart';
 import 'package:loading_animation_widget/loading_animation_widget.dart';
 import 'package:provider/provider.dart';
 import '../../providers/auth_provider.dart';
+import '../../services/odoo_server_database.dart';
 import '../../services/odoo_session_manager.dart';
+import '../../services/odoo_user_agent_client.dart';
 import '../../services/session_service.dart';
 import '../main_app_screen.dart';
 import '../../widgets/module_missing_dialog.dart';
@@ -908,11 +910,32 @@ class _TotpPageState extends State<TotpPage> {
       );
 
       if (sessionCookie.value.isNotEmpty) {
+        // A server that picks its own database sent no name along; the
+        // signed-in session knows it.
+        var database = widget.database;
+        if (database.isEmpty) {
+          final sessionDb = sessionInfo?['db'];
+          database = sessionDb is String && sessionDb.isNotEmpty
+              ? sessionDb
+              : await withOdooUserAgentClient(
+                      (client) => OdooServerDatabase.databaseOfSession(
+                        serverUrl: widget.serverUrl,
+                        sessionId: sessionCookie.value,
+                        client: client,
+                      ),
+                    ) ??
+                    '';
+          // Without it the account cannot be saved; reported below like any
+          // other failed sign-in.
+          if (database.isEmpty) {
+            throw Exception('The server did not report its database.');
+          }
+        }
         if (!mounted) return false;
         final authProvider = Provider.of<AuthProvider>(context, listen: false);
         final success = await authProvider.loginWithSessionId(
           serverUrl: widget.serverUrl,
-          database: widget.database,
+          database: database,
           username: widget.username.trim(),
           password: widget.password.trim(),
           sessionId: sessionCookie.value,
