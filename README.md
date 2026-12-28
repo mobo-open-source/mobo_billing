@@ -59,7 +59,7 @@ Mobo Billing for Odoo is a comprehensive mobile invoicing and billing solution d
 ##  Platform Support
 
 - **Android**: 5.0 (API level 21) and above
-- **iOS**: 12.0 and above
+- **iOS**: 15.0 and above
 
 ### Permissions
 The app may request:

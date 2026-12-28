@@ -70,6 +70,11 @@ class _AddAccountScreenState extends State<AddAccountScreen> {
   List<String> _urlHistory = [];
   Timer? _debounceTimer;
 
+  /// Counts the server checks, and the edits that outdate one. The address is
+  /// checked while it is being typed, and a check of a half-typed one can fail
+  /// long after the full address was found: only the latest may report.
+  int _serverCheck = 0;
+
   @override
   void initState() {
     super.initState();
@@ -230,6 +235,8 @@ class _AddAccountScreenState extends State<AddAccountScreen> {
   }
 
   Future<void> _validateUrlAndFetchDatabases() async {
+    final check = ++_serverCheck;
+    bool outdated() => !mounted || check != _serverCheck;
     final trimmedUrl = _urlController.text.trim();
 
     if (trimmedUrl.isEmpty) {
@@ -280,7 +287,7 @@ class _AddAccountScreenState extends State<AddAccountScreen> {
             },
           );
 
-      if (!mounted) return;
+      if (outdated()) return;
 
       final previousSelected = _selectedDatabase;
       setState(() {
@@ -303,14 +310,18 @@ class _AddAccountScreenState extends State<AddAccountScreen> {
       });
 
       if (mounted && _databases.isEmpty) {
-        final defaultDb = await OdooApiService.getDefaultDatabase(baseUrl);
-        if (!mounted) return;
+        final serverPicks = _serverPicksItsOwn(baseUrl);
+        final defaultDb = await OdooApiService.findHiddenDatabase(
+          baseUrl,
+          serverPicks,
+        );
+        if (outdated()) return;
         if ((defaultDb == null || defaultDb.isEmpty) &&
-            (await _useServerPickedDatabase(baseUrl) ||
+            (await _useServerPickedDatabase(baseUrl, serverPicks) ||
                 await _useRememberedDatabase(baseUrl))) {
           return;
         }
-        if (!mounted) return;
+        if (outdated()) return;
         setState(() {
           if (defaultDb != null && defaultDb.isNotEmpty) {
             _databases = [defaultDb];
@@ -327,18 +338,22 @@ class _AddAccountScreenState extends State<AddAccountScreen> {
         });
       }
     } catch (e) {
-      if (!mounted) return;
+      if (outdated()) return;
       final errStr = e.toString();
       if (errStr.contains('ACCESS_DENIED_DB_LIST')) {
         final baseUrl = _normalizeUrl(trimmedUrl);
-        final defaultDb = await OdooApiService.getDefaultDatabase(baseUrl);
-        if (!mounted) return;
+        final serverPicks = _serverPicksItsOwn(baseUrl);
+        final defaultDb = await OdooApiService.findHiddenDatabase(
+          baseUrl,
+          serverPicks,
+        );
+        if (outdated()) return;
         if ((defaultDb == null || defaultDb.isEmpty) &&
-            (await _useServerPickedDatabase(baseUrl) ||
+            (await _useServerPickedDatabase(baseUrl, serverPicks) ||
                 await _useRememberedDatabase(baseUrl))) {
           return;
         }
-        if (!mounted) return;
+        if (outdated()) return;
         setState(() {
           _isLoadingDatabases = false;
           _databases.clear();
@@ -379,7 +394,7 @@ class _AddAccountScreenState extends State<AddAccountScreen> {
         final baseUrl = _normalizeUrl(trimmedUrl);
 
         final defaultDb = await OdooApiService.getDefaultDatabase(baseUrl);
-        if (!mounted) return;
+        if (outdated()) return;
         if (defaultDb != null && defaultDb.isNotEmpty) {
           setState(() {
             _isLoadingDatabases = false;
@@ -403,16 +418,20 @@ class _AddAccountScreenState extends State<AddAccountScreen> {
   }
 
   /// Whether [baseUrl] picks its own database although it hides the list.
-  /// If so, the database field is hidden, unless the address has changed
-  /// meanwhile: the check for the new one decides then.
-  Future<bool> _useServerPickedDatabase(String baseUrl) async {
-    // Checked over the same strict TLS the sign-in itself uses, so this mode
-    // is only offered where that sign-in can go through.
-    final picksDatabase = await withOdooUserAgentClient(
-      (client) =>
-          OdooServerDatabase.serverPicksDatabase(baseUrl, client: client),
-    );
-    if (!picksDatabase) return false;
+  // Checked over the same strict TLS the sign-in itself uses, so this mode is
+  // only offered where that sign-in can go through.
+  Future<bool> _serverPicksItsOwn(String baseUrl) => withOdooUserAgentClient(
+    (client) => OdooServerDatabase.serverPicksDatabase(baseUrl, client: client),
+  );
+
+  /// Hides the database field if [baseUrl] picks its own database
+  /// ([serverPicks]), unless the address has changed meanwhile: the check for
+  /// the new one decides then. Returns whether it does.
+  Future<bool> _useServerPickedDatabase(
+    String baseUrl,
+    Future<bool> serverPicks,
+  ) async {
+    if (!await serverPicks) return false;
     if (!mounted || _normalizeUrl(_urlController.text.trim()) != baseUrl) {
       return true;
     }
@@ -780,6 +799,7 @@ class _AddAccountScreenState extends State<AddAccountScreen> {
                 },
                 onChanged: (value) {
                   _debounceTimer?.cancel();
+                  _serverCheck++;
                   setState(() {
                     _urlHasError = false;
                     _errorMessage = null;

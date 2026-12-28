@@ -580,6 +580,7 @@ class SwitchAccountWidget extends StatelessWidget {
         if (errorLower.contains('html instead of json') ||
             errorLower.contains('404') ||
             errorLower.contains('socketexception') ||
+            errorLower.contains('clientexception') ||
             errorLower.contains('connection refused') ||
             errorLower.contains('failed host lookup') ||
             errorLower.contains('timeout')) {

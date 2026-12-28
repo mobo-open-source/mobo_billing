@@ -383,6 +383,28 @@ class OdooApiService {
     return getDatabases(serverUrl);
   }
 
+  /// [getDefaultDatabase] for a server that hides its database list, where
+  /// [serverPicks] tells whether it picks its own
+  /// ([OdooServerDatabase.serverPicksDatabase]).
+  ///
+  /// Looking for the name takes many requests, over 20 seconds on a slow
+  /// server. One that picks its own database is signed into without the name,
+  /// so it only gets a moment to turn up.
+  static Future<String?> findHiddenDatabase(
+    String baseUrl,
+    Future<bool> serverPicks,
+  ) {
+    final name = getDefaultDatabase(baseUrl);
+    return Future.any([
+      name,
+      serverPicks.then(
+        (picks) => picks
+            ? name.timeout(const Duration(seconds: 1), onTimeout: () => null)
+            : name,
+      ),
+    ]);
+  }
+
   /// Attempts to automatically discover the default database name from an Odoo server.
   static Future<String?> getDefaultDatabase(String baseUrl) async {
     try {
@@ -985,6 +1007,9 @@ class OdooApiService {
   }
 
   /// Checks if a specific Odoo module is installed and active.
+  ///
+  /// False only when Odoo says so. A server that failed to answer proves
+  /// nothing, and the callers sign the user out over a missing module.
   Future<bool> isModuleInstalled(String moduleName) async {
     try {
       final count = await getCount(
@@ -1006,8 +1031,8 @@ class OdooApiService {
         return true;
       } on SessionEndedException {
         rethrow;
-      } catch (_) {
-        return false;
+      } catch (e) {
+        return !(e is OdooFault && e.isRefusal);
       }
     }
   }
@@ -1040,15 +1065,15 @@ class OdooApiService {
         ['name', '=', moduleName],
         ['state', '=', 'installed'],
       ]);
-      return count is int && count > 0;
+      return (count as int) > 0;
     } catch (_) {
       // Same fallback as isModuleInstalled: a non-admin may not read
       // ir.module.module, but can count moves if accounting is there.
       try {
         await searchCount('account.move', [], {'limit': 1});
         return true;
-      } catch (_) {
-        return false;
+      } catch (e) {
+        return !(e is OdooFault && e.isRefusal);
       }
     }
   }

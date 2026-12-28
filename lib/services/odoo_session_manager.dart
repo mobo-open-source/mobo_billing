@@ -25,6 +25,29 @@ class SessionEndedException implements Exception {
   String toString() => userMessage;
 }
 
+/// A fault Odoo itself reported for a call, as opposed to a server that failed
+/// to answer it. Reads like the plain [Exception] of its message.
+class OdooFault implements Exception {
+  OdooFault(this.message, Map error)
+    : name = error['data'] is Map ? '${error['data']['name']}' : '';
+
+  final String message;
+
+  /// Odoo's exception class, such as `odoo.exceptions.AccessError`.
+  final String name;
+
+  /// Whether Odoo turned the call itself down: the user may not make it, or
+  /// the model is not installed. A fault of its own, such as its database
+  /// being down, is not a refusal.
+  bool get isRefusal =>
+      name.endsWith('AccessError') ||
+      name.endsWith('KeyError') ||
+      name.endsWith('NotFound');
+
+  @override
+  String toString() => 'Exception: $message';
+}
+
 /// Manages Odoo user sessions, including authentication, persistence, and RPC client state.
 ///
 /// A session the server has ended is never recovered by signing in again
@@ -428,38 +451,91 @@ class OdooSessionManager {
     return false;
   }
 
+  /// Add to every request that sends a session cookie without adopting a
+  /// rotated one from the response ([_adoptRotatedSessionId]). It must not be
+  /// the request that triggers Odoo 19's periodic rotation: the new id would
+  /// be lost, and the old one dies two minutes later.
+  static const Map<String, String> skipSessionRotationHeader = {
+    'X-Odoo-Skip-Session-Rotation-Interval': '1',
+  };
+
   /// Fetches basic session information (UID, company, context) from Odoo.
+  ///
+  /// Throws what [_isUnreachable] matches when the server can't tell: it
+  /// cannot be reached, a proxy or Wi-Fi login page answers in its place, or
+  /// Odoo reports a fault of its own. None of those ends a session. Any other
+  /// exception means Odoo no longer has it: its session-expired fault, or a
+  /// 404 for a database it no longer serves.
   static Future<Map<String, dynamic>> getSessionInfo(
     String url,
     String sessionId,
   ) async {
-    final response = await ioClient.post(
-      Uri.parse('$url/web/session/get_session_info'),
-      headers: {
-        'Content-Type': 'application/json',
-        'X-Requested-With': 'XMLHttpRequest',
-        'User-Agent': DeviceUserAgent.value,
-        'Origin': url,
-        'Cookie': 'session_id=$sessionId',
-      },
-      body: jsonEncode({
-        "jsonrpc": "2.0",
-        "method": "call",
-        "params": {},
-        "id": 1,
-      }),
-    );
-
-    if (response.statusCode != 200) {
-      throw Exception('Failed to get session info: ${response.statusCode}');
+    var response = await _askForSession(url, sessionId);
+    if (response.statusCode == 404) {
+      // Odoo 16 and later also answer 404 while PostgreSQL is down. Asked
+      // again after the health check, in case it came back in between.
+      await _checkDatabaseServer(url);
+      response = await _askForSession(url, sessionId);
+      if (response.statusCode == 404) {
+        throw Exception('Failed to get session info: 404');
+      }
     }
+    if (response.statusCode != 200) throw _serverFailed();
 
-    final data = jsonDecode(response.body);
-    if (data['error'] != null) {
-      throw Exception(data['error']['message'] ?? 'Session info error');
+    final data = _decode(response);
+    final error = data is Map ? data['error'] : null;
+    if (error is Map && (error['code'] == 100 || error['code'] == 404)) {
+      throw Exception(error['message'] ?? 'Session info error');
     }
-    return Map<String, dynamic>.from(data['result']);
+    final result = data is Map ? data['result'] : null;
+    if (result is! Map) throw _serverFailed();
+    return Map<String, dynamic>.from(result);
   }
+
+  static Future<http.Response> _askForSession(String url, String sessionId) =>
+      ioClient.post(
+        Uri.parse('$url/web/session/get_session_info'),
+        headers: {
+          'Content-Type': 'application/json',
+          'X-Requested-With': 'XMLHttpRequest',
+          'User-Agent': DeviceUserAgent.value,
+          'Origin': url,
+          'Cookie': 'session_id=$sessionId',
+          ...skipSessionRotationHeader,
+        },
+        body: jsonEncode({
+          "jsonrpc": "2.0",
+          "method": "call",
+          "params": {},
+          "id": 1,
+        }),
+      );
+
+  /// Throws while Odoo at [url] reports that it can't reach PostgreSQL.
+  ///
+  /// Odoo 15 and older have no health page (404), but they end the session
+  /// themselves in that case.
+  static Future<void> _checkDatabaseServer(String url) async {
+    final health = await ioClient.get(
+      Uri.parse('$url/web/health?db_server_status=1'),
+    );
+    if (health.statusCode != 200 && health.statusCode != 404) {
+      throw _serverFailed();
+    }
+  }
+
+  /// The JSON in [response]; a page in its place is not Odoo's answer.
+  static dynamic _decode(http.Response response) {
+    try {
+      return jsonDecode(response.body);
+    } on FormatException {
+      throw _serverFailed();
+    }
+  }
+
+  static http.ClientException _serverFailed() => http.ClientException(
+    'Connection failed: the server may be offline or restarting.',
+  );
 
   /// Whether the Odoo database behind [sessionId] has expired.
   ///
@@ -512,14 +588,17 @@ class OdooSessionManager {
         'User-Agent': DeviceUserAgent.value,
         'Origin': url,
         'Cookie': 'session_id=$sessionId',
+        ...skipSessionRotationHeader,
       },
       body: jsonEncode(payload),
     );
 
-    final data = jsonDecode(res.body);
+    final data = _decode(res);
 
-    if (data['error'] != null)
-      throw Exception(data['error']['message'] ?? 'RPC Error');
+    if (data['error'] != null) {
+      final error = data['error'] as Map;
+      throw OdooFault('${error['message'] ?? 'RPC Error'}', error);
+    }
     return normalizeOdooBinaries(data['result']);
   }
 
@@ -986,7 +1065,7 @@ class OdooSessionManager {
         throw _DeadSessionReply(Exception(shown));
       }
       await _adoptRotatedSessionId(session, response);
-      throw Exception(shown);
+      throw OdooFault(shown, error);
     }
     await _adoptRotatedSessionId(session, response);
     return normalizeOdooBinaries(data['result']);
@@ -1013,8 +1092,8 @@ class OdooSessionManager {
 
   /// Asks Odoo who [session]'s id belongs to.
   ///
-  /// Throws when the server cannot be reached; any answer that is not the
-  /// signed-in user's live session means the session is gone.
+  /// Throws when that can't be told (see [getSessionInfo]); only Odoo saying
+  /// that the session is not the signed-in user's means it is gone.
   static Future<bool> _sessionStillValid(OdooSessionModel session) async {
     try {
       final info = await getSessionInfo(session.serverUrl, session.sessionId);
@@ -1168,6 +1247,7 @@ class OdooSessionManager {
     final uri = Uri.parse(url);
     final requestHeaders = {
       'Cookie': 'session_id=${session.sessionId}',
+      ...skipSessionRotationHeader,
       ...?headers,
     };
 
