@@ -3,7 +3,9 @@ import 'package:flutter/foundation.dart';
 import 'package:http/http.dart' as http;
 import 'package:odoo_rpc/odoo_rpc.dart';
 import 'package:shared_preferences/shared_preferences.dart';
+import 'device_user_agent.dart';
 import 'odoo_session_manager.dart';
+import 'odoo_user_agent_client.dart';
 
 /// Service for interacting with the Odoo JSON-RPC API.
 class OdooApiService {
@@ -39,7 +41,7 @@ class OdooApiService {
     if (cleanUrl.endsWith('/')) {
       cleanUrl = cleanUrl.substring(0, cleanUrl.length - 1);
     }
-    final client = OdooClient(cleanUrl);
+    final client = OdooClient(cleanUrl, httpClient: OdooUserAgentClient());
 
     List<String> dbs = [];
 
@@ -93,8 +95,7 @@ class OdooApiService {
       final response = await http.get(
         uri,
         headers: {
-          'User-Agent':
-              'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/120.0.0.0 Safari/537.36',
+          'User-Agent': DeviceUserAgent.value,
           'Accept':
               'text/html,application/xhtml+xml,application/xml;q=0.9,image/avif,image/webp,*/*;q=0.8',
         },
@@ -380,6 +381,28 @@ class OdooApiService {
   /// Alias for [getDatabases] to fetch available databases for a URL.
   Future<List<String>> listDatabasesForUrl(String serverUrl) async {
     return getDatabases(serverUrl);
+  }
+
+  /// [getDefaultDatabase] for a server that hides its database list, where
+  /// [serverPicks] tells whether it picks its own
+  /// ([OdooServerDatabase.serverPicksDatabase]).
+  ///
+  /// Looking for the name takes many requests, over 20 seconds on a slow
+  /// server. One that picks its own database is signed into without the name,
+  /// so it only gets a moment to turn up.
+  static Future<String?> findHiddenDatabase(
+    String baseUrl,
+    Future<bool> serverPicks,
+  ) {
+    final name = getDefaultDatabase(baseUrl);
+    return Future.any([
+      name,
+      serverPicks.then(
+        (picks) => picks
+            ? name.timeout(const Duration(seconds: 1), onTimeout: () => null)
+            : name,
+      ),
+    ]);
   }
 
   /// Attempts to automatically discover the default database name from an Odoo server.
@@ -689,7 +712,10 @@ class OdooApiService {
       }
 
       try {
-        final rpcClient = OdooClient(cleanUrl);
+        final rpcClient = OdooClient(
+          cleanUrl,
+          httpClient: OdooUserAgentClient(),
+        );
 
         final info = await rpcClient.callRPC(
           '/web/session/get_session_info',
@@ -981,6 +1007,9 @@ class OdooApiService {
   }
 
   /// Checks if a specific Odoo module is installed and active.
+  ///
+  /// False only when Odoo says so. A server that failed to answer proves
+  /// nothing, and the callers sign the user out over a missing module.
   Future<bool> isModuleInstalled(String moduleName) async {
     try {
       final count = await getCount(
@@ -992,13 +1021,18 @@ class OdooApiService {
       );
 
       return count > 0;
+    } on SessionEndedException {
+      // Not a missing module: the app is already signing out.
+      rethrow;
     } catch (_) {
       try {
         await call('account.move', 'search_count', [[]], {'limit': 1});
 
         return true;
-      } catch (_) {
-        return false;
+      } on SessionEndedException {
+        rethrow;
+      } catch (e) {
+        return !(e is OdooFault && e.isRefusal);
       }
     }
   }
@@ -1031,15 +1065,15 @@ class OdooApiService {
         ['name', '=', moduleName],
         ['state', '=', 'installed'],
       ]);
-      return count is int && count > 0;
+      return (count as int) > 0;
     } catch (_) {
       // Same fallback as isModuleInstalled: a non-admin may not read
       // ir.module.module, but can count moves if accounting is there.
       try {
         await searchCount('account.move', [], {'limit': 1});
         return true;
-      } catch (_) {
-        return false;
+      } catch (e) {
+        return !(e is OdooFault && e.isRefusal);
       }
     }
   }
@@ -2347,8 +2381,9 @@ class OdooApiService {
     return null;
   }
 
-  static const String _userAgent =
-      "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/130.0.0.0 Safari/537.36";
+  /// The `User-Agent` of the requests below, so Odoo's Devices list names
+  /// this phone.
+  static String get _userAgent => DeviceUserAgent.value;
 
   static bool _isConditionOn(dynamic item, String field) =>
       item is List &&

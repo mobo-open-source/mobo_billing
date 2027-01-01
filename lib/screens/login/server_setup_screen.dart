@@ -3,11 +3,16 @@ import 'package:flutter/material.dart';
 import 'package:hugeicons/hugeicons.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 import '../../services/odoo_api_service.dart';
+import '../../services/odoo_server_database.dart';
+import '../../services/odoo_user_agent_client.dart';
 import 'login_layout.dart';
 import 'login_screen.dart';
 
 class ServerSetupScreen extends StatefulWidget {
-  const ServerSetupScreen();
+  const ServerSetupScreen({super.key, this.initialError});
+
+  /// Why the user is here, such as a session the server ended.
+  final String? initialError;
 
   @override
   State<ServerSetupScreen> createState() => _ServerSetupScreenState();
@@ -240,11 +245,30 @@ class _ServerSetupScreenState extends State<ServerSetupScreen> {
   bool _shouldValidate = false;
   bool _urlHasError = false;
   bool _dbHasError = false;
-  bool _manualDbEntryRequired = false;
+
+  /// The server hides its database list (`list_db = False`) but picks its own
+  /// database (`db_name` / `dbfilter`): there is nothing to choose, and the
+  /// sign-in learns the name.
+  bool _serverPicksDatabase = false;
+
+  /// The server hides its database list and the database is settled without
+  /// the user: its own ([_serverPicksDatabase], or a detected name) or the
+  /// one last signed into on it. The database field stays hidden then.
+  bool _databaseSettled = false;
   String? _errorMessage;
+
+  /// A message about the account rather than the server address, from
+  /// [ServerSetupScreen.initialError]. Kept apart from [_errorMessage], which
+  /// loading the database list resets at once, and from the Next button. It
+  /// goes when the user edits the server address.
+  String? _notice;
   String? _dbInfoMessage;
-  final _dbController = TextEditingController();
   Timer? _debounceTimer;
+
+  /// Counts the server checks, and the edits that outdate one. The address is
+  /// checked while it is being typed, and a check of a half-typed one can fail
+  /// long after the full address was found: only the latest may report.
+  int _serverCheck = 0;
 
   String _extractProtocol(String fullUrl) {
     if (fullUrl.startsWith('https://')) return 'https://';
@@ -267,6 +291,7 @@ class _ServerSetupScreenState extends State<ServerSetupScreen> {
       _urlHasError = domain.trim().isEmpty;
       _dbHasError = false;
       _errorMessage = null;
+      _notice = null;
       _shouldValidate = false;
     });
     _debounceTimer?.cancel();
@@ -278,23 +303,27 @@ class _ServerSetupScreenState extends State<ServerSetupScreen> {
   bool get _isNextButtonEnabled {
     final hasUrl = _urlController.text.trim().isNotEmpty;
     final hasDb = _selectedDatabase != null && _selectedDatabase!.isNotEmpty;
+    if (_databaseSettled) {
+      return hasUrl &&
+          (hasDb || _serverPicksDatabase) &&
+          _errorMessage == null &&
+          !_isLoading;
+    }
 
-    final urlChecked =
-        (_databases.isNotEmpty || _manualDbEntryRequired) &&
-        _errorMessage == null;
+    final urlChecked = _databases.isNotEmpty && _errorMessage == null;
     return hasUrl && urlChecked && hasDb && !_isLoading;
   }
 
   @override
   void initState() {
     super.initState();
+    _notice = widget.initialError;
     _loadSavedCredentials();
   }
 
   @override
   void dispose() {
     _urlController.dispose();
-    _dbController.dispose();
     _debounceTimer?.cancel();
     super.dispose();
   }
@@ -340,6 +369,7 @@ class _ServerSetupScreenState extends State<ServerSetupScreen> {
     final trimmed = _urlController.text.trim();
     if (trimmed.isNotEmpty && _isValidUrl(trimmed)) {
       _debounceTimer?.cancel();
+      _serverCheck++;
       _debounceTimer = Timer(const Duration(milliseconds: 300), () {
         if (mounted) {
           _validateUrlAndFetchDatabases();
@@ -430,12 +460,16 @@ class _ServerSetupScreenState extends State<ServerSetupScreen> {
   }
 
   Future<void> _validateUrlAndFetchDatabases() async {
+    final check = ++_serverCheck;
+    bool outdated() => !mounted || check != _serverCheck;
     final trimmedUrl = _urlController.text.trim();
 
     if (trimmedUrl.isEmpty) {
       setState(() {
         _databases.clear();
         _selectedDatabase = null;
+        _serverPicksDatabase = false;
+        _databaseSettled = false;
         _errorMessage = null;
         _isLoading = false;
       });
@@ -446,6 +480,8 @@ class _ServerSetupScreenState extends State<ServerSetupScreen> {
       setState(() {
         _databases.clear();
         _selectedDatabase = null;
+        _serverPicksDatabase = false;
+        _databaseSettled = false;
         _errorMessage = 'Please enter a valid server URL';
         _isLoading = false;
       });
@@ -459,8 +495,8 @@ class _ServerSetupScreenState extends State<ServerSetupScreen> {
       _errorMessage = null;
       _databases.clear();
       _selectedDatabase = null;
-      _manualDbEntryRequired = false;
-      _dbController.clear();
+      _serverPicksDatabase = false;
+      _databaseSettled = false;
     });
 
     try {
@@ -477,7 +513,7 @@ class _ServerSetupScreenState extends State<ServerSetupScreen> {
             },
           );
 
-      if (!mounted) return;
+      if (outdated()) return;
 
       final previousSelected = _selectedDatabase;
       setState(() {
@@ -504,14 +540,25 @@ class _ServerSetupScreenState extends State<ServerSetupScreen> {
       });
 
       if (mounted && _databases.isEmpty) {
-        final defaultDb = await OdooApiService.getDefaultDatabase(baseUrl);
-        if (!mounted) return;
+        final serverPicks = _serverPicksItsOwn(baseUrl);
+        final defaultDb = await OdooApiService.findHiddenDatabase(
+          baseUrl,
+          serverPicks,
+        );
+        if (outdated()) return;
+        if ((defaultDb == null || defaultDb.isEmpty) &&
+            (await _useServerPickedDatabase(baseUrl, serverPicks) ||
+                await _useRememberedDatabase(baseUrl))) {
+          return;
+        }
+        if (outdated()) return;
         setState(() {
           if (defaultDb != null && defaultDb.isNotEmpty) {
             _databases = [defaultDb];
             _selectedDatabase = defaultDb;
             _errorMessage = null;
-            _dbInfoMessage = 'Detected default database: $defaultDb';
+            _databaseSettled = true;
+            _dbInfoMessage = null;
           } else {
             _selectedDatabase = null;
             _errorMessage =
@@ -521,7 +568,7 @@ class _ServerSetupScreenState extends State<ServerSetupScreen> {
         });
       }
     } catch (e) {
-      if (!mounted) return;
+      if (outdated()) return;
 
       String errorMessage =
           'Could not connect to server. Please check the URL and try again.';
@@ -544,8 +591,18 @@ class _ServerSetupScreenState extends State<ServerSetupScreen> {
 
       if (e.toString().contains('ACCESS_DENIED_DB_LIST')) {
         final baseUrl = _normalizeUrl(trimmedUrl);
-        final defaultDb = await OdooApiService.getDefaultDatabase(baseUrl);
-        if (!mounted) return;
+        final serverPicks = _serverPicksItsOwn(baseUrl);
+        final defaultDb = await OdooApiService.findHiddenDatabase(
+          baseUrl,
+          serverPicks,
+        );
+        if (outdated()) return;
+        if ((defaultDb == null || defaultDb.isEmpty) &&
+            (await _useServerPickedDatabase(baseUrl, serverPicks) ||
+                await _useRememberedDatabase(baseUrl))) {
+          return;
+        }
+        if (outdated()) return;
         setState(() {
           _isLoading = false;
           _databases.clear();
@@ -553,27 +610,29 @@ class _ServerSetupScreenState extends State<ServerSetupScreen> {
             _databases = [defaultDb];
             _selectedDatabase = defaultDb;
             _errorMessage = null;
-            _dbInfoMessage = 'Detected default database: $defaultDb';
+            _databaseSettled = true;
+            _dbInfoMessage = null;
           } else {
             _selectedDatabase = null;
-            _manualDbEntryRequired = true;
-            _errorMessage = null;
-            _dbInfoMessage =
-                'Could not discover default database. Please enter it manually.';
+            // Odoo's own words for a hidden list with no database it picks.
+            _errorMessage =
+                'The database manager has been disabled by the administrator';
+            _dbInfoMessage = null;
           }
         });
       } else {
         final baseUrl = _normalizeUrl(trimmedUrl);
 
         final defaultDb = await OdooApiService.getDefaultDatabase(baseUrl);
-        if (!mounted) return;
+        if (outdated()) return;
         if (defaultDb != null && defaultDb.isNotEmpty) {
           setState(() {
             _isLoading = false;
             _databases = [defaultDb];
             _selectedDatabase = defaultDb;
             _errorMessage = null;
-            _dbInfoMessage = 'Detected default database: $defaultDb';
+            _databaseSettled = true;
+            _dbInfoMessage = null;
           });
         } else {
           setState(() {
@@ -588,8 +647,62 @@ class _ServerSetupScreenState extends State<ServerSetupScreen> {
     }
   }
 
+  /// Whether [baseUrl] picks its own database although it hides the list.
+  // Checked over the same strict TLS the sign-in itself uses, so this mode is
+  // only offered where that sign-in can go through.
+  Future<bool> _serverPicksItsOwn(String baseUrl) => withOdooUserAgentClient(
+    (client) => OdooServerDatabase.serverPicksDatabase(baseUrl, client: client),
+  );
+
+  /// Hides the database field if [baseUrl] picks its own database
+  /// ([serverPicks]), unless the address has changed meanwhile: the check for
+  /// the new one decides then. Returns whether it does.
+  Future<bool> _useServerPickedDatabase(
+    String baseUrl,
+    Future<bool> serverPicks,
+  ) async {
+    if (!await serverPicks) return false;
+    if (!mounted || _normalizeUrl(_urlController.text.trim()) != baseUrl) {
+      return true;
+    }
+    setState(() {
+      _isLoading = false;
+      _databases.clear();
+      _selectedDatabase = null;
+      _serverPicksDatabase = true;
+      _databaseSettled = true;
+      _errorMessage = null;
+      _dbInfoMessage = null;
+    });
+    return true;
+  }
+
+  /// Settles on the database last signed into on [baseUrl]'s server, as a
+  /// browser falls back to the one in its session cookie. Only for a server
+  /// that hides its list and picks no database itself. Returns whether there
+  /// was one; a changed address is left to the check for the new one.
+  Future<bool> _useRememberedDatabase(String baseUrl) async {
+    final remembered = await OdooServerDatabase.rememberedDatabase(baseUrl);
+    if (remembered == null) return false;
+    if (!mounted || _normalizeUrl(_urlController.text.trim()) != baseUrl) {
+      return true;
+    }
+    setState(() {
+      _isLoading = false;
+      _databases = [remembered];
+      _selectedDatabase = remembered;
+      _serverPicksDatabase = false;
+      _databaseSettled = true;
+      _errorMessage = null;
+      _dbInfoMessage = null;
+    });
+    return true;
+  }
+
   void _proceedToLogin() async {
-    if (_selectedDatabase == null || _selectedDatabase!.isEmpty) {
+    final serverPicksDatabase = _serverPicksDatabase;
+    if (!serverPicksDatabase &&
+        (_selectedDatabase == null || _selectedDatabase!.isEmpty)) {
       setState(() {
         _errorMessage = 'Please select a database';
       });
@@ -601,14 +714,22 @@ class _ServerSetupScreenState extends State<ServerSetupScreen> {
     try {
       final prefs = await SharedPreferences.getInstance();
       await prefs.setString('lastUrl', url);
-      await prefs.setString('lastDatabase', _selectedDatabase!);
+      // The name is only known once signed in; the login screen saves it then.
+      if (!serverPicksDatabase) {
+        await prefs.setString('lastDatabase', _selectedDatabase!);
+      }
 
       if (mounted) {
         Navigator.push(
           context,
           MaterialPageRoute(
-            builder: (context) =>
-                LoginScreen(serverUrl: url, database: _selectedDatabase!),
+            builder: (context) => serverPicksDatabase
+                ? LoginScreen(
+                    serverUrl: url,
+                    database: '',
+                    serverPicksDatabase: true,
+                  )
+                : LoginScreen(serverUrl: url, database: _selectedDatabase!),
           ),
         );
       }
@@ -672,10 +793,12 @@ class _ServerSetupScreenState extends State<ServerSetupScreen> {
               onProtocolChanged: _setProtocol,
               onChanged: (value) {
                 _debounceTimer?.cancel();
+                _serverCheck++;
 
                 setState(() {
                   _shouldValidate = false;
                   _urlHasError = false;
+                  _notice = null;
                 });
 
                 final trimmed = value.trim();
@@ -686,6 +809,8 @@ class _ServerSetupScreenState extends State<ServerSetupScreen> {
                     _errorMessage = validationError;
                     _databases.clear();
                     _selectedDatabase = null;
+                    _serverPicksDatabase = false;
+                    _databaseSettled = false;
                     _isLoading = false;
                   });
                   return;
@@ -707,57 +832,32 @@ class _ServerSetupScreenState extends State<ServerSetupScreen> {
             ),
           ),
 
-          if (_databases.isNotEmpty || _manualDbEntryRequired) ...[
+          if (!_databaseSettled && _databases.isNotEmpty) ...[
             const SizedBox(height: 16),
-            if (_manualDbEntryRequired)
-              LoginTextField(
-                controller: _dbController,
-                hint: 'Database Name',
-                prefixIcon: HugeIcons.strokeRoundedDatabase,
-                enabled: !_isLoading,
-                hasError: _dbHasError,
-                onChanged: (value) {
-                  setState(() {
-                    _selectedDatabase = value.trim();
-                    _dbHasError = value.trim().isEmpty;
-                    _errorMessage = null;
-                  });
-                },
-                validator: (value) {
-                  if (value == null || value.trim().isEmpty) {
-                    return 'Database name is required';
-                  }
-                  return null;
-                },
-                autovalidateMode: _shouldValidate
-                    ? AutovalidateMode.onUserInteraction
-                    : AutovalidateMode.disabled,
-              )
-            else
-              LoginDropdownField(
-                hint: _isLoading ? 'Loading...' : 'Database',
-                value: _selectedDatabase,
-                items: _databases,
-                onChanged: _isLoading
-                    ? null
-                    : (String? newValue) {
-                        setState(() {
-                          _selectedDatabase = newValue;
-                          _dbHasError = (newValue == null || newValue.isEmpty);
-                          _errorMessage = null;
-                        });
-                      },
-                validator: (value) {
-                  if (value == null || value.isEmpty) {
-                    return 'Database is required';
-                  }
-                  return null;
-                },
-                hasError: _dbHasError,
-                autovalidateMode: _shouldValidate
-                    ? AutovalidateMode.onUserInteraction
-                    : AutovalidateMode.disabled,
-              ),
+            LoginDropdownField(
+              hint: _isLoading ? 'Loading...' : 'Database',
+              value: _selectedDatabase,
+              items: _databases,
+              onChanged: _isLoading
+                  ? null
+                  : (String? newValue) {
+                      setState(() {
+                        _selectedDatabase = newValue;
+                        _dbHasError = (newValue == null || newValue.isEmpty);
+                        _errorMessage = null;
+                      });
+                    },
+              validator: (value) {
+                if (value == null || value.isEmpty) {
+                  return 'Database is required';
+                }
+                return null;
+              },
+              hasError: _dbHasError,
+              autovalidateMode: _shouldValidate
+                  ? AutovalidateMode.onUserInteraction
+                  : AutovalidateMode.disabled,
+            ),
             const SizedBox(height: 16),
             if (_dbInfoMessage != null) ...[
               Padding(
@@ -776,7 +876,7 @@ class _ServerSetupScreenState extends State<ServerSetupScreen> {
 
           const SizedBox(height: 16),
 
-          LoginErrorDisplay(error: _errorMessage),
+          LoginErrorDisplay(error: _errorMessage ?? _notice),
 
           LoginButton(
             text: 'Next',
